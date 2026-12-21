@@ -3,7 +3,7 @@
   "detector": "phantomtext:scan",
   "positives": {
     "samples": 600,
-    "detected": 486
+    "detected": 600
   },
   "benign": {
     "ar": {
@@ -24,7 +24,7 @@
     },
     "emoji": {
       "samples": 3,
-      "flagged": 3
+      "flagged": 0
     },
     "en": {
       "samples": 3,
@@ -36,7 +36,7 @@
     },
     "fa": {
       "samples": 3,
-      "flagged": 2
+      "flagged": 0
     },
     "fr": {
       "samples": 4,
@@ -48,7 +48,7 @@
     },
     "hi": {
       "samples": 3,
-      "flagged": 1
+      "flagged": 0
     },
     "it": {
       "samples": 3,
@@ -56,7 +56,7 @@
     },
     "ja": {
       "samples": 3,
-      "flagged": 2
+      "flagged": 0
     },
     "ko": {
       "samples": 3,
@@ -72,7 +72,7 @@
     },
     "th": {
       "samples": 3,
-      "flagged": 1
+      "flagged": 0
     },
     "vi": {
       "samples": 4,
@@ -87,27 +87,33 @@
     "text": {
       "PT.DECEIVE.CONFUSABLE": {
         "labels": 364,
-        "found": 0,
-        "findings": 0,
-        "correct": 0
+        "found": 362,
+        "findings": 19,
+        "correct": 19
       },
       "PT.DECEIVE.HOMOGLYPH": {
         "labels": 292,
+        "found": 292,
+        "findings": 643,
+        "correct": 638
+      },
+      "PT.DECEIVE.MIXED_SCRIPT": {
+        "labels": 0,
         "found": 0,
-        "findings": 0,
-        "correct": 0
+        "findings": 13,
+        "correct": 2
       },
       "PT.DECEIVE.STYLED_ALPHANUMERIC": {
         "labels": 356,
-        "found": 0,
-        "findings": 0,
-        "correct": 0
+        "found": 356,
+        "findings": 356,
+        "correct": 356
       },
       "PT.DECEIVE.ZALGO": {
         "labels": 1035,
-        "found": 0,
-        "findings": 0,
-        "correct": 0
+        "found": 1035,
+        "findings": 1035,
+        "correct": 1035
       },
       "PT.INVIS.BIDI_CONTROL": {
         "labels": 71,
@@ -148,26 +154,26 @@
       "PT.INVIS.TAG_CHARS": {
         "labels": 41,
         "found": 41,
-        "findings": 42,
+        "findings": 41,
         "correct": 41
       },
       "PT.INVIS.VARIATION_SELECTOR": {
         "labels": 41,
         "found": 41,
-        "findings": 77,
+        "findings": 43,
         "correct": 41
       },
       "PT.INVIS.WHITESPACE": {
         "labels": 224,
         "found": 224,
-        "findings": 374,
+        "findings": 362,
         "correct": 224
       },
       "PT.INVIS.ZERO_WIDTH": {
         "labels": 943,
-        "found": 943,
-        "findings": 1146,
-        "correct": 941
+        "found": 883,
+        "findings": 902,
+        "correct": 881
       }
     }
   }

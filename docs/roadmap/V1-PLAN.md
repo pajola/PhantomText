@@ -234,7 +234,7 @@ Five milestones. One PR per bullet. Each milestone ends with green CI and a tag.
 
 **M2 — Text kernel** (`0.3.0`)
 - **M2a** Stages 1–2 (§3a): ASCII fast path and a generated per-code-point table for every `PT.INVIS.*` family, in Rust. `pt.scan(text) -> Report`; becomes eval's default detector.
-- **M2b** Stage 3 sequence checks (emoji ZWJ/VS/tag sequences, bidi balance, Indic joiners, payload decoding) and the `PT.DECEIVE.*` families.
+- **M2b** Stage 3 sequence guards (emoji ZWJ/VS/tag sequences, Indic/Arabic joiners, Thai ZWSP, RTL marks, CJK spacing) and the `PT.DECEIVE.*` families (stages 3–4). Payload decoding and bidi balance follow in a later M2 PR.
 - **M2c** Language acceptance (§3b), CLDR exemplars vendored; `languages=` on `scan`.
 - **M2d** Policy: `strict`/`balanced`/`permissive`, per-family severity overrides, script allowlists, `pyproject`/`.phantomtext.toml` discovery (Type-1 gate: the config format). Char-level sanitizer driven by the same policy. Hypothesis properties: sanitize is idempotent, sanitize(benign) == benign, scan(sanitize(x)) is clean.
 

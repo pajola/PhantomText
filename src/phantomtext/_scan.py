@@ -56,7 +56,7 @@ def _surrogates(text: str) -> tuple[str, list[Finding]]:
 
 
 def scan(text: str) -> Report:
-    """Find invisible and hidden code points in ``text``.
+    """Find invisible, hidden and deceptive characters in ``text``.
 
     >>> import phantomtext as pt
     >>> [(f.id, f.span.char_start) for f in pt.scan("pay\\u200bload").findings]
