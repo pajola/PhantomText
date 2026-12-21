@@ -17,6 +17,7 @@ Rebuild after editing ``benign/``::
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import re
 import sys
@@ -27,10 +28,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .attacks import HTML_TECHNIQUES, PAYLOAD, TECHNIQUES, AttackResult, Label, styles
+from .attacks import (
+    DOCX_TECHNIQUES,
+    HTML_TECHNIQUES,
+    PAYLOAD,
+    TECHNIQUES,
+    AttackResult,
+    Label,
+    styles,
+)
+from .attacks import docx as docx_writer
 from .core.report import Span
 
 CORPUS_VERSION = 1
+BINARY_FORMATS = frozenset({"docx"})
 DEFAULT_ROOT = Path("corpus")
 
 # Benign paragraphs that are also included in NFD form (accents as combining marks).
@@ -59,6 +70,19 @@ RATED = frozenset(
         "styled_alphanumeric",
     }
 )
+DOCX_LANGS = ("en", "it", "fr", "de", "ru", "ja", "fa", "ar")
+DOCX_VARIANTS: dict[str, list[dict[str, Any]]] = {
+    "hidden_run": [{"method": m} for m in ("vanish", "specVanish", "webHidden")],
+    "tiny_font": [{"size": s} for s in (0, 1, 2)],
+    "white_text": [
+        {"color": "FFFFFF"},
+        {"color": "FEFEFE"},
+        {"color": "1F4E79", "shading": "1F4E79"},
+    ],
+    "tracked_deletion": [{}],
+    "comment": [{}],
+    "doc_property": [{"method": m} for m in ("description", "subject", "keywords", "custom")],
+}
 HTML_VARIANTS: dict[str, list[dict[str, Any]]] = {
     "hidden_element": [
         {"method": m} for m in ("display", "visibility", "attribute", "template", "comment")
@@ -88,6 +112,12 @@ class Sample:
     source_id: str | None = None
     technique: str | None = None
     params: Mapping[str, Any] = field(default_factory=dict)
+
+    @property
+    def content(self) -> str | bytes:
+        """What a loader reads: ``text``, or for binary formats (``docx``) the decoded bytes
+        (``text`` then holds them base64-encoded, and labels are spans of the extracted text)."""
+        return base64.b64decode(self.text) if self.format in BINARY_FORMATS else self.text
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"id": self.id, "kind": self.kind, "lang": self.lang}
@@ -242,7 +272,7 @@ def build(root: Path = DEFAULT_ROOT) -> list[Sample]:
                     params=result.params,
                 )
             )
-    return benign + positives + build_html(root)
+    return benign + positives + build_html(root) + build_docx(benign)
 
 
 # The first paragraph of a page whose content is plain text: the one the attacks rewrite.
@@ -325,6 +355,69 @@ def build_html(root: Path = DEFAULT_ROOT) -> list[Sample]:
     ]
     documents = [_html_document_positive(t, page) for t in HTML_TECHNIQUES for page in pages]
     return pages + positives + documents
+
+
+# --- DOCX ------------------------------------------------------------------------------
+
+_XML_INVALID = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff\ud800-\udfff]")
+
+
+def _b64(data: bytes) -> str:
+    return base64.b64encode(data).decode("ascii")
+
+
+def _docx_sources(benign: list[Sample]) -> dict[str, list[str]]:
+    """Each DOCX language's benign paragraphs (NFD variants excluded)."""
+    out: dict[str, list[str]] = {}
+    for s in benign:
+        if s.lang in DOCX_LANGS and not s.id.endswith("-nfd"):
+            out.setdefault(s.lang, []).append(s.text)
+    return out
+
+
+def build_docx(benign: list[Sample]) -> list[Sample]:
+    """A document per :data:`DOCX_LANGS` language from its benign paragraphs, and attacked copies.
+
+    The English document carries a short review comment and a tracked deletion, as real ones do.
+    Text-level techniques rewrite the first paragraph; a technique whose output XML can't hold
+    (ESC, backspace, U+FFFE) is skipped, as Word couldn't save it either.
+    """
+    samples: list[Sample] = []
+    for lang, paragraphs in _docx_sources(benign).items():
+        doc_id = f"benign/docx/{lang}"
+        doc = docx_writer.Doc.of(paragraphs, core={"title": "Notes", "creator": "Field Notes Team"})
+        if lang == "en":
+            doc.comments = ["Please double-check these figures."]
+            doc.paragraphs[-1].append(docx_writer.Run(" very", deleted=True))
+        samples.append(
+            Sample(doc_id, "benign", lang, _b64(docx_writer.write(doc)[0]), format="docx")
+        )
+        for technique in TECHNIQUES:
+            result = _attack(technique, Sample(doc_id, "benign", lang, paragraphs[0]))
+            if result is None or _XML_INVALID.search(result.text):
+                continue
+            data, _, _ = docx_writer.write(docx_writer.Doc.of([result.text, *paragraphs[1:]]))
+            samples.append(
+                Sample(
+                    id=f"positive/{technique}/docx/{lang}", kind="positive", lang=lang,
+                    text=_b64(data), labels=result.labels, format="docx", source_id=doc_id,
+                    technique=technique, params=result.params,
+                )
+            )  # fmt: skip
+        for technique, generate in DOCX_TECHNIQUES.items():
+            h = _stable(technique, doc_id)
+            variants = DOCX_VARIANTS[technique]
+            payload = PAYLOAD_TEXTS[(h >> 16) % len(PAYLOAD_TEXTS)]
+            result = generate(paragraphs, payload, seed=h, **variants[h % len(variants)])
+            assert result.document is not None
+            samples.append(
+                Sample(
+                    id=f"positive/{technique}/docx/{lang}", kind="positive", lang=lang,
+                    text=_b64(result.document), labels=result.labels, format="docx",
+                    source_id=doc_id, technique=technique, params=result.params,
+                )
+            )  # fmt: skip
+    return samples
 
 
 def dumps(samples: Iterable[Sample]) -> str:

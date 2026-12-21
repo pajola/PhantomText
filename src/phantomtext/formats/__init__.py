@@ -9,22 +9,32 @@ from pathlib import Path
 from .._scan import scan
 from ..core.report import Report
 from ..policy import Policy
+from .docx import scan_docx
 from .html import scan_html
 
-__all__ = ["FORMATS", "scan_file", "scan_source"]
+__all__ = ["BINARY", "FORMATS", "scan_file", "scan_source"]
 
 #: File suffix -> format name.
-FORMATS = {".txt": "text", ".md": "text", ".html": "html", ".htm": "html"}
+FORMATS = {".txt": "text", ".md": "text", ".html": "html", ".htm": "html", ".docx": "docx"}
+#: Formats read as bytes rather than text.
+BINARY = frozenset({"docx"})
 
 
 def scan_source(
-    source: str,
+    source: str | bytes,
     format: str = "text",
     *,
     policy: Policy | None = None,
     languages: Iterable[str] | None = None,
 ) -> Report:
-    """Scan a document already read into a string, as ``format`` (``"text"`` or ``"html"``)."""
+    """Scan a document already read, as ``format``: ``str`` for ``"text"``/``"html"``, ``bytes`` for
+    ``"docx"``."""
+    if format in BINARY:
+        if not isinstance(source, bytes):
+            raise TypeError(f"{format} takes bytes, not {type(source).__name__}")
+        return scan_docx(source, policy=policy, languages=languages)
+    if not isinstance(source, str):
+        raise TypeError(f"{format} takes str, not {type(source).__name__}")
     if format == "text":
         return scan(source, policy=policy, languages=languages)
     if format == "html":
@@ -46,8 +56,9 @@ def scan_file(
 ) -> Report:
     """Scan the file at ``path``, its format chosen by suffix (:data:`FORMATS`).
 
-    Finding offsets are code point offsets into the decoded file, and each finding's provenance
-    names the format (and, for HTML, the element).
+    Finding offsets are code point offsets into the decoded file (for DOCX, into its extracted
+    text), and each finding's provenance names the format and where: the element for HTML, the
+    part and paragraph for DOCX.
 
     >>> import phantomtext as pt, tempfile, pathlib
     >>> p = pathlib.Path(tempfile.mkdtemp()) / "page.html"
@@ -62,4 +73,5 @@ def scan_file(
         raise ValueError(
             f"{path}: unsupported file type {path.suffix!r}; supported: {sorted(FORMATS)}"
         )
-    return scan_source(read_text(path), fmt, policy=policy, languages=languages)
+    source = path.read_bytes() if fmt in BINARY else read_text(path)
+    return scan_source(source, fmt, policy=policy, languages=languages)

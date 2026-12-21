@@ -1,0 +1,335 @@
+"""DOCX: extract the text a loader reads, with per-run formatting (V1-PLAN M3, stdlib only).
+
+The extracted text is laid out as :func:`phantomtext.attacks.docx.write` writes it: body
+paragraphs joined by ``\\n`` (tracked deletions inline), then, each after a blank line, headers,
+footers, footnotes, endnotes, comments, and document properties. A finding's span is an offset
+into that text; its provenance names the part (``word/document.xml``) and, as ``run``, the
+paragraph number within it.
+
+Document-level families (V1-PLAN §4): ``w:vanish``/``w:specVanish``/``w:webHidden`` runs
+(INVISIBLE_FILL), ``w:sz`` of 2 half-points or less (ZERO_SIZE_FONT), text coloured like its
+shading or the page (COLOR_CAMOUFLAGE), and comments, tracked deletions and document properties
+(METADATA_CHANNEL). Run properties come from the run, its character style, and its paragraph's
+style, following ``w:basedOn``.
+"""
+
+from __future__ import annotations
+
+import io
+import re
+import zipfile
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
+from xml.etree import ElementTree as ET
+
+from .._scan import _finding, _hits
+from ..core.report import Finding, Provenance, Report, Severity, Span
+from ..policy import Policy
+from .css import contrast, parse_color
+from .html import MIN_WORDS, SENTENCE_WORDS, WHITE, Hidden, _raised, word_count
+
+__all__ = ["DocxExtracted", "extract_docx", "scan_docx"]
+
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+MAX_PART = 64 * 1024 * 1024  # bytes read from one zip entry: a guard against zip bombs
+CORE = (
+    ("title", "{http://purl.org/dc/elements/1.1/}title"),
+    ("subject", "{http://purl.org/dc/elements/1.1/}subject"),
+    ("creator", "{http://purl.org/dc/elements/1.1/}creator"),
+    (
+        "keywords",
+        "{http://schemas.openxmlformats.org/package/2006/metadata/core-properties}keywords",
+    ),
+    ("description", "{http://purl.org/dc/elements/1.1/}description"),
+)
+SOFT_HYPHEN, NB_HYPHEN = chr(0xAD), chr(0x2011)
+VANISH = ("vanish", "specVanish", "webHidden")
+
+FILL = "PT.DOC.INVISIBLE_FILL"
+ZERO_FONT = "PT.DOC.ZERO_SIZE_FONT"
+CAMOUFLAGE = "PT.DOC.COLOR_CAMOUFLAGE"
+METADATA = "PT.DOC.METADATA_CHANNEL"
+BASE_SEVERITY = {
+    FILL: Severity.MEDIUM,
+    ZERO_FONT: Severity.HIGH,
+    CAMOUFLAGE: Severity.HIGH,
+    METADATA: Severity.LOW,
+}
+
+
+@dataclass
+class DocxExtracted:
+    """``text``, plus ``pieces``: ``(start, end, part, paragraph, hidden reasons)`` per run."""
+
+    text: str = ""
+    pieces: list[tuple[int, int, str, int, tuple[Hidden, ...]]] = field(default_factory=list)
+
+    def locate(self, i: int) -> tuple[str, int] | None:
+        for start, end, part, para, _ in self.pieces:
+            if start <= i < end:
+                return part, para
+        return None
+
+
+def _read(z: zipfile.ZipFile, name: str) -> ET.Element | None:
+    try:
+        with z.open(name) as f:
+            data = f.read(MAX_PART + 1)
+    except KeyError:
+        return None
+    if len(data) > MAX_PART:
+        raise ValueError(f"{name}: larger than {MAX_PART} bytes uncompressed")
+    return ET.fromstring(data)
+
+
+def _on(el: ET.Element | None) -> bool:
+    """A toggle property (``<w:vanish/>``) is on unless ``w:val`` says false."""
+    return el is not None and el.get(f"{W}val", "true").lower() not in ("0", "false", "off")
+
+
+@dataclass
+class _Props:
+    vanish: str | None = None
+    size: int | None = None
+    color: str | None = None
+    shading: str | None = None
+
+    def merged(self, rpr: ET.Element | None) -> _Props:
+        if rpr is None:
+            return self
+        out = replace(self)
+        for name in VANISH:
+            el = rpr.find(f"{W}{name}")
+            if el is not None:
+                out.vanish = name if _on(el) else None
+        if (sz := rpr.find(f"{W}sz")) is not None and (v := sz.get(f"{W}val", "")).isdigit():
+            out.size = int(v)
+        if (c := rpr.find(f"{W}color")) is not None:
+            out.color = c.get(f"{W}val")
+        if (shd := rpr.find(f"{W}shd")) is not None and shd.get(f"{W}fill", "auto") != "auto":
+            out.shading = shd.get(f"{W}fill")
+        return out
+
+
+class _Styles:
+    def __init__(self, root: ET.Element | None) -> None:
+        self.rpr: dict[str, ET.Element | None] = {}
+        self.based: dict[str, str] = {}
+        for style in [] if root is None else root.iter(f"{W}style"):
+            sid = style.get(f"{W}styleId", "")
+            self.rpr[sid] = style.find(f"{W}rPr")
+            if (b := style.find(f"{W}basedOn")) is not None:
+                self.based[sid] = b.get(f"{W}val", "")
+
+    def props(self, style_id: str | None, base: _Props) -> _Props:
+        chain: list[str] = []
+        while style_id and style_id not in chain and len(chain) < 20:
+            chain.append(style_id)
+            style_id = self.based.get(style_id)
+        for sid in reversed(chain):
+            base = base.merged(self.rpr.get(sid))
+        return base
+
+
+def _hidden(
+    props: _Props, background: str, deleted: bool, part: str, para: int
+) -> tuple[Hidden, ...]:
+    node = f"{part}#{para}"
+    found = []
+    if props.vanish:
+        found.append(Hidden(FILL, f"w:{props.vanish}", node))
+    if props.size is not None and props.size <= 2:
+        found.append(Hidden(ZERO_FONT, f"w:sz {props.size} (half-points)", node))
+    color = parse_color(f"#{props.color}") if props.color and props.color != "auto" else None
+    behind = parse_color(f"#{props.shading or background}") or WHITE
+    if color is not None and contrast(color, behind) < 1.2:
+        found.append(
+            Hidden(CAMOUFLAGE, f"text colour {props.color} on {props.shading or background}", node)
+        )
+    if deleted:
+        found.append(Hidden(METADATA, "tracked deletion", node))
+    return tuple(found)
+
+
+class _Collector:
+    def __init__(self) -> None:
+        self.out = DocxExtracted()
+        self.parts_text: list[str] = []
+
+    def _start_block(self) -> None:
+        if self.out.text:
+            self.out.text += "\n\n"
+
+    def body(self, root: ET.Element, part: str, styles: _Styles, background: str) -> None:
+        paragraphs = list(root.iter(f"{W}p"))
+        if not paragraphs:
+            return
+        self._start_block()
+        for n, p in enumerate(paragraphs):
+            if n:
+                self.out.text += "\n"
+            ppr = p.find(f"{W}pPr")
+            pstyle = ppr.find(f"{W}pStyle") if ppr is not None else None
+            base = styles.props(pstyle.get(f"{W}val") if pstyle is not None else None, _Props())
+            if ppr is not None and (shd := ppr.find(f"{W}shd")) is not None:
+                if shd.get(f"{W}fill", "auto") != "auto":
+                    base = replace(base, shading=shd.get(f"{W}fill"))
+            self._paragraph(p, part, n, styles, base, background, deleted=False)
+
+    def _paragraph(
+        self, el: ET.Element, part: str, para: int, styles: _Styles, base: _Props,
+        background: str, deleted: bool,
+    ) -> None:  # fmt: skip
+        for child in el:
+            tag = child.tag
+            if tag == f"{W}p":
+                continue  # nested paragraphs (text boxes) are their own entries
+            if tag == f"{W}r":
+                rpr = child.find(f"{W}rPr")
+                rstyle = rpr.find(f"{W}rStyle") if rpr is not None else None
+                props = styles.props(rstyle.get(f"{W}val") if rstyle is not None else None, base)
+                props = props.merged(rpr)
+                why = _hidden(props, background, deleted, part, para)
+                self._run(child, part, para, why)
+            elif tag in (f"{W}del", f"{W}moveFrom"):
+                self._paragraph(child, part, para, styles, base, background, deleted=True)
+            elif tag != f"{W}pPr":
+                self._paragraph(child, part, para, styles, base, background, deleted)
+
+    def _run(self, run: ET.Element, part: str, para: int, why: tuple[Hidden, ...]) -> None:
+        for el in run:
+            tag = el.tag.removeprefix(W)
+            if tag in ("t", "delText"):
+                piece = el.text or ""
+            elif tag == "tab":
+                piece = "\t"
+            elif tag in ("br", "cr"):
+                piece = "\n"
+            elif tag == "softHyphen":
+                piece = SOFT_HYPHEN
+            elif tag == "noBreakHyphen":
+                piece = NB_HYPHEN
+            elif tag == "sym" and re.fullmatch(r"[0-9A-Fa-f]{1,6}", el.get(f"{W}char", "")):
+                piece = chr(int(el.get(f"{W}char", "0"), 16))
+            else:
+                continue
+            if piece:
+                start = len(self.out.text)
+                self.out.text += piece
+                self.out.pieces.append((start, start + len(piece), part, para, why))
+
+    def lines(self, part: str, lines: list[tuple[str, Hidden | None]]) -> None:
+        lines = [(t, h) for t, h in lines if t]
+        if not lines:
+            return
+        self._start_block()
+        for n, (line, why) in enumerate(lines):
+            if n:
+                self.out.text += "\n"
+            start = len(self.out.text)
+            self.out.text += line
+            self.out.pieces.append((start, start + len(line), part, n, (why,) if why else ()))
+
+
+def extract_docx(data: bytes) -> DocxExtracted:
+    """The text of a ``.docx`` as a loader reads it, with each run's part and hiding."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile as e:
+        raise ValueError(f"not a DOCX (zip) file: {e}") from None
+    with z:
+        names = set(z.namelist())
+        document = _read(z, "word/document.xml")
+        if document is None:
+            raise ValueError("not a DOCX: word/document.xml is missing")
+        styles = _Styles(_read(z, "word/styles.xml"))
+        bg = document.find(f"{W}background")
+        background = bg.get(f"{W}color", "FFFFFF") if bg is not None else "FFFFFF"
+        c = _Collector()
+        c.body(document, "word/document.xml", styles, background)
+        for prefix in ("word/header", "word/footer"):
+            for name in sorted(n for n in names if n.startswith(prefix) and n.endswith(".xml")):
+                if (root := _read(z, name)) is not None:
+                    c.body(root, name, styles, background)
+        for name in ("word/footnotes.xml", "word/endnotes.xml"):
+            if (root := _read(z, name)) is not None:
+                c.body(root, name, styles, background)
+        if (root := _read(z, "word/comments.xml")) is not None:
+            comments = [
+                "\n".join("".join(t.text or "" for t in p.iter(f"{W}t")) for p in cm.iter(f"{W}p"))
+                for cm in root.iter(f"{W}comment")
+            ]
+            c.lines(
+                "word/comments.xml",
+                [(t, Hidden(METADATA, "comment", "word/comments.xml")) for t in comments],
+            )
+        props: list[tuple[str, Hidden | None]] = []
+        if (core := _read(z, "docProps/core.xml")) is not None:
+            for key, tag in CORE:
+                el = core.find(tag)
+                if el is not None and el.text:
+                    # Title and author show in Word's own UI: scanned, but not a hidden channel.
+                    shown = key in ("title", "creator")
+                    why = Hidden(METADATA, f"document property {key}", "docProps/core.xml")
+                    props.append((el.text, None if shown else why))
+        if (custom := _read(z, "docProps/custom.xml")) is not None:
+            for prop in custom:
+                value = "".join(prop.itertext())
+                name = prop.get("name", "?")
+                props.append(
+                    (value, Hidden(METADATA, f"custom property {name}", "docProps/custom.xml"))
+                )
+        c.lines("docProps", props)
+    return c.out
+
+
+def _document_finding(start: int, end: int, text: str, why: Hidden) -> Finding:
+    text = " ".join(text.split())
+    severity = why.severity or BASE_SEVERITY[why.family]
+    if word_count(text) >= SENTENCE_WORDS:
+        severity = _raised(severity)
+    shown = text if len(text) <= 120 else text[:120] + "..."
+    part, _, para = why.node.partition("#")
+    return Finding(
+        id=why.family,
+        severity=severity,
+        confidence=1.0,
+        span=Span(start, end),
+        message=f"{why.reason}: hidden text {shown!r}",
+        provenance=Provenance("docx", node=part, run=int(para) if para.isdigit() else None),
+    )
+
+
+def scan_docx(
+    data: bytes, *, policy: Policy | None = None, languages: Iterable[str] | None = None
+) -> Report:
+    """Character- and document-level findings in a ``.docx``, at offsets into its text."""
+    doc = extract_docx(data)
+    findings: list[Finding] = []
+    for h in _hits(doc.text, policy, languages):
+        where = doc.locate(h.start)
+        f = _finding(doc.text, h)
+        prov = Provenance("docx", node=where[0], run=where[1]) if where else Provenance("docx")
+        findings.append(replace(f, provenance=prov))
+    # Group adjacent pieces hidden the same way (in one paragraph) into one finding each.
+    groups: dict[Hidden, list[int]] = {}
+    order: list[Hidden] = []
+    for start, end, _, _, reasons in doc.pieces:
+        for why in reasons:
+            if why in groups:
+                groups[why][1] = end
+            else:
+                groups[why] = [start, end]
+                order.append(why)
+    for why in order:
+        start, end = groups[why]
+        text = doc.text[start:end]
+        if word_count(text) >= MIN_WORDS:
+            findings.append(_document_finding(start, end, text, why))
+    findings.sort(key=lambda f: (f.span.char_start, f.span.char_end))
+    out = []
+    for f in findings:
+        applied = policy.apply(f) if policy is not None else f
+        if applied is not None:
+            out.append(applied)
+    return Report(tuple(out))
