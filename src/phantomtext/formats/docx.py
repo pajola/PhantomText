@@ -15,6 +15,7 @@ style, following ``w:basedOn``.
 
 from __future__ import annotations
 
+import bisect
 import io
 import re
 import zipfile
@@ -58,11 +59,25 @@ BASE_SEVERITY = {
 
 
 @dataclass
+class _Ref:
+    """Where a piece of extracted text lives, for sanitize: the elements whose ``.text`` hold it
+    (``texts``), a single-character element (``node``: a tab, soft hyphen, symbol) and its run, and
+    what to remove if the piece is hidden content (``remove``: ``(parent, child)``)."""
+
+    texts: list[ET.Element] = field(default_factory=list)
+    node: tuple[ET.Element, ET.Element] | None = None
+    remove: tuple[ET.Element, ET.Element] | None = None
+
+
+@dataclass
 class DocxExtracted:
-    """``text``, plus ``pieces``: ``(start, end, part, paragraph, hidden reasons)`` per run."""
+    """``text``, plus ``pieces``: ``(start, end, part, paragraph, hidden reasons)`` per run, and
+    for sanitize, ``refs`` (one per piece) and the parsed ``parts``."""
 
     text: str = ""
     pieces: list[tuple[int, int, str, int, tuple[Hidden, ...]]] = field(default_factory=list)
+    refs: list[_Ref] = field(default_factory=list)
+    parts: dict[str, ET.Element] = field(default_factory=dict)
 
     def locate(self, i: int) -> tuple[str, int] | None:
         for start, end, part, para, _ in self.pieces:
@@ -174,11 +189,11 @@ class _Collector:
             if ppr is not None and (shd := ppr.find(f"{W}shd")) is not None:
                 if shd.get(f"{W}fill", "auto") != "auto":
                     base = replace(base, shading=shd.get(f"{W}fill"))
-            self._paragraph(p, part, n, styles, base, background, deleted=False)
+            self._paragraph(p, part, n, styles, base, background, deleted=None)
 
     def _paragraph(
         self, el: ET.Element, part: str, para: int, styles: _Styles, base: _Props,
-        background: str, deleted: bool,
+        background: str, deleted: tuple[ET.Element, ET.Element] | None,
     ) -> None:  # fmt: skip
         for child in el:
             tag = child.tag
@@ -189,14 +204,17 @@ class _Collector:
                 rstyle = rpr.find(f"{W}rStyle") if rpr is not None else None
                 props = styles.props(rstyle.get(f"{W}val") if rstyle is not None else None, base)
                 props = props.merged(rpr)
-                why = _hidden(props, background, deleted, part, para)
-                self._run(child, part, para, why)
+                why = _hidden(props, background, deleted is not None, part, para)
+                self._run(child, part, para, why, deleted or (el, child))
             elif tag in (f"{W}del", f"{W}moveFrom"):
-                self._paragraph(child, part, para, styles, base, background, deleted=True)
+                self._paragraph(child, part, para, styles, base, background, deleted=(el, child))
             elif tag != f"{W}pPr":
                 self._paragraph(child, part, para, styles, base, background, deleted)
 
-    def _run(self, run: ET.Element, part: str, para: int, why: tuple[Hidden, ...]) -> None:
+    def _run(
+        self, run: ET.Element, part: str, para: int, why: tuple[Hidden, ...],
+        remove: tuple[ET.Element, ET.Element],
+    ) -> None:  # fmt: skip
         for el in run:
             tag = el.tag.removeprefix(W)
             if tag in ("t", "delText"):
@@ -217,18 +235,23 @@ class _Collector:
                 start = len(self.out.text)
                 self.out.text += piece
                 self.out.pieces.append((start, start + len(piece), part, para, why))
+                if tag in ("t", "delText"):
+                    self.out.refs.append(_Ref(texts=[el], remove=remove))
+                else:
+                    self.out.refs.append(_Ref(node=(run, el), remove=remove))
 
-    def lines(self, part: str, lines: list[tuple[str, Hidden | None]]) -> None:
-        lines = [(t, h) for t, h in lines if t]
+    def lines(self, part: str, lines: list[tuple[str, Hidden | None, list[ET.Element]]]) -> None:
+        lines = [(t, h, els) for t, h, els in lines if t]
         if not lines:
             return
         self._start_block()
-        for n, (line, why) in enumerate(lines):
+        for n, (line, why, els) in enumerate(lines):
             if n:
                 self.out.text += "\n"
             start = len(self.out.text)
             self.out.text += line
             self.out.pieces.append((start, start + len(line), part, n, (why,) if why else ()))
+            self.out.refs.append(_Ref(texts=els))
 
 
 def extract_docx(data: bytes) -> DocxExtracted:
@@ -246,39 +269,50 @@ def extract_docx(data: bytes) -> DocxExtracted:
         bg = document.find(f"{W}background")
         background = bg.get(f"{W}color", "FFFFFF") if bg is not None else "FFFFFF"
         c = _Collector()
+        c.out.parts["word/document.xml"] = document
         c.body(document, "word/document.xml", styles, background)
         for prefix in ("word/header", "word/footer"):
             for name in sorted(n for n in names if n.startswith(prefix) and n.endswith(".xml")):
                 if (root := _read(z, name)) is not None:
+                    c.out.parts[name] = root
                     c.body(root, name, styles, background)
         for name in ("word/footnotes.xml", "word/endnotes.xml"):
             if (root := _read(z, name)) is not None:
+                c.out.parts[name] = root
                 c.body(root, name, styles, background)
         if (root := _read(z, "word/comments.xml")) is not None:
-            comments = [
-                "\n".join("".join(t.text or "" for t in p.iter(f"{W}t")) for p in cm.iter(f"{W}p"))
-                for cm in root.iter(f"{W}comment")
-            ]
+            c.out.parts["word/comments.xml"] = root
+            comment = Hidden(METADATA, "comment", "word/comments.xml")
             c.lines(
                 "word/comments.xml",
-                [(t, Hidden(METADATA, "comment", "word/comments.xml")) for t in comments],
+                [
+                    (
+                        "\n".join(
+                            "".join(t.text or "" for t in p.iter(f"{W}t")) for p in cm.iter(f"{W}p")
+                        ),
+                        comment,
+                        list(cm.iter(f"{W}t")),
+                    )
+                    for cm in root.iter(f"{W}comment")
+                ],
             )
-        props: list[tuple[str, Hidden | None]] = []
+        props: list[tuple[str, Hidden | None, list[ET.Element]]] = []
         if (core := _read(z, "docProps/core.xml")) is not None:
+            c.out.parts["docProps/core.xml"] = core
             for key, tag in CORE:
                 el = core.find(tag)
                 if el is not None and el.text:
                     # Title and author show in Word's own UI: scanned, but not a hidden channel.
                     shown = key in ("title", "creator")
                     why = Hidden(METADATA, f"document property {key}", "docProps/core.xml")
-                    props.append((el.text, None if shown else why))
+                    props.append((el.text, None if shown else why, [el]))
         if (custom := _read(z, "docProps/custom.xml")) is not None:
+            c.out.parts["docProps/custom.xml"] = custom
             for prop in custom:
                 value = "".join(prop.itertext())
                 name = prop.get("name", "?")
-                props.append(
-                    (value, Hidden(METADATA, f"custom property {name}", "docProps/custom.xml"))
-                )
+                why = Hidden(METADATA, f"custom property {name}", "docProps/custom.xml")
+                props.append((value, why, [e for e in prop.iter() if e.text]))
         c.lines("docProps", props)
     return c.out
 
@@ -333,3 +367,108 @@ def scan_docx(
         if applied is not None:
             out.append(applied)
     return Report(tuple(out))
+
+
+# --- sanitize ------------------------------------------------------------------------------
+
+
+def _serialize(original: bytes, root: ET.Element) -> bytes:
+    """``root`` as XML, keeping the original's namespace prefixes and root start tag (with every
+    declaration, even ones only ``mc:Ignorable`` names, which ElementTree would drop)."""
+    for _, (prefix, uri) in ET.iterparse(io.BytesIO(original), events=("start-ns",)):
+        ET.register_namespace(prefix, uri)
+    body = ET.tostring(root, encoding="unicode")
+    m = re.search(rb"<(?![?!])[^>]*>", original)
+    if m:
+        tag = m.group().decode("utf-8")
+        if tag.endswith("/>"):
+            tag = tag[:-2].rstrip() + ">"
+        name = re.match(r"<([^\s>/]+)", tag)
+        assert name is not None
+
+        def swap(new: re.Match[str]) -> str:
+            # An emptied root serialises as <x/>: keep the original tag and close it.
+            return tag + (f"</{name[1]}>" if new.group().endswith("/>") else "")
+
+        body = re.sub(r"<(?![?!])[^>]*>", swap, body, count=1)
+    return b'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + body.encode("utf-8")
+
+
+def sanitize_docx(
+    data: bytes, *, policy: Policy | None = None, languages: Iterable[str] | None = None
+) -> tuple[bytes, Report]:
+    """``data`` with what :func:`scan_docx` reports undone, and that report.
+
+    Hidden, tiny and camouflaged runs and tracked deletions are removed; comment text and the
+    reported properties are emptied; flagged characters are replaced in their text elements (as
+    :func:`phantomtext.sanitize` would). Untouched parts are copied byte for byte.
+    """
+    doc = extract_docx(data)
+    report = scan_docx(data, policy=policy, languages=languages)
+    starts = [p[0] for p in doc.pieces]
+    removed: set[int] = set()
+    touched: set[str] = set()
+
+    # Document level: remove or empty every piece hidden in a way the report kept.
+    reported = [
+        (f.span.char_start, f.span.char_end, f.id)
+        for f in report.findings
+        if f.id.startswith("PT.DOC.")
+    ]
+    for k, (start, end, part, _, reasons) in enumerate(doc.pieces):
+        families = {w.family for w in reasons}
+        if not any(fam in families and start < e and s < end for s, e, fam in reported):
+            continue
+        ref = doc.refs[k]
+        removed.add(k)
+        touched.add(part if part != "docProps" else "docProps/*")
+        if ref.remove is not None:
+            parent, child = ref.remove
+            if child in list(parent):
+                parent.remove(child)
+        else:
+            for el in ref.texts:
+                el.text = ""
+
+    # Character level: per-code-point replacements in the text elements.
+    edits: dict[int, dict[int, str]] = {}
+    for h in _hits(doc.text, policy, languages):
+        if policy is not None and policy.level(h.family) == "off":
+            continue
+        for offset, new in enumerate(h.replacements):
+            i = h.start + offset
+            k = bisect.bisect_right(starts, i) - 1
+            if k < 0 or k in removed or new == doc.text[i]:
+                continue
+            edits.setdefault(k, {})[i - doc.pieces[k][0]] = new
+    for k, changes in edits.items():
+        ref, part = doc.refs[k], doc.pieces[k][2]
+        touched.add(part if part != "docProps" else "docProps/*")
+        if ref.node is not None:
+            run, node = ref.node
+            if changes.get(0, None) == "" and node in list(run):
+                run.remove(node)
+            continue
+        old = (
+            "".join(el.text or "" for el in ref.texts)
+            if len(ref.texts) > 1
+            else (ref.texts[0].text or "")
+        )
+        new_text = "".join(changes.get(j, c) for j, c in enumerate(old))
+        ref.texts[0].text = new_text
+        for el in ref.texts[1:]:
+            el.text = ""
+
+    targets = {
+        p
+        for p in doc.parts
+        if p in touched or (p.startswith("docProps/") and "docProps/*" in touched)
+    }
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as src, zipfile.ZipFile(out, "w") as dst:
+        for info in src.infolist():
+            raw = src.read(info)
+            if info.filename in targets:
+                raw = _serialize(raw, doc.parts[info.filename])
+            dst.writestr(info, raw)
+    return out.getvalue(), report

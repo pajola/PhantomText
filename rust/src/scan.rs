@@ -788,7 +788,7 @@ impl<'a> Doc<'a> {
                     payload,
                     replacement: self.cps[start..end]
                         .iter()
-                        .filter_map(|p| self.replace(fam, p.c))
+                        .map(|p| self.replace(fam, p.c).map(String::from).unwrap_or_default())
                         .collect(),
                 }
             })
@@ -801,6 +801,9 @@ impl<'a> Doc<'a> {
         match fam {
             Fam::Whitespace => Some(' '),
             Fam::Interlinear if matches!(c, '\u{2028}' | '\u{2029}') => Some('\n'),
+            // The annotation separator and terminator become spaces: the revealed annotation
+            // reads as its own words instead of gluing onto the anchor's last word.
+            Fam::Interlinear if matches!(c, '\u{FFFA}' | '\u{FFFB}') => Some(' '),
             Fam::Styled => Some(styled_base(c).unwrap_or(c)),
             Fam::Homoglyph | Fam::Confusable => {
                 let d = self.dominant;
@@ -1358,7 +1361,7 @@ mod tests {
         let chars: Vec<char> = text.chars().collect();
         for h in scan(text) {
             out.extend(&chars[at..h.start]);
-            out.push_str(&h.replacement);
+            out.push_str(&h.replacement.concat());
             at = h.end;
         }
         out.extend(&chars[at..]);

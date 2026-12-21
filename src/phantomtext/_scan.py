@@ -25,7 +25,11 @@ class _Hit(NamedTuple):
     utf16_end: int
     first: int
     payload: str | None
-    replacement: str
+    replacements: list[str]  # what sanitize writes for each code point ("" removes it)
+
+    @property
+    def replacement(self) -> str:
+        return "".join(self.replacements)
 
 
 def _describe(cp: int) -> str:
@@ -72,7 +76,7 @@ def _hits(text: str, policy: Policy | None, languages: Iterable[str] | None) -> 
             continue
         u16 = len(text[:i].encode("utf-16-le", "surrogatepass")) // 2
         hits.append(
-            _Hit("PT.INVIS.PRIVATE_USE", "Low", i, i + 1, u16, u16 + 1, ord(m[0]), None, "")
+            _Hit("PT.INVIS.PRIVATE_USE", "Low", i, i + 1, u16, u16 + 1, ord(m[0]), None, [""])
         )
     return sorted(hits, key=lambda h: h.start)
 

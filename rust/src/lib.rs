@@ -58,10 +58,10 @@ pub struct Hit {
     /// Readable text the run hides (tag characters, selector bytes, zero-width bits, an
     /// interlinear annotation, ANSI-concealed or backspaced text), if it decodes to any.
     pub payload: Option<String>,
-    /// What `sanitize` puts in place of the run: empty for hidden characters, a space for
-    /// look-alike spaces, the imitated letters for look-alikes, the run itself when there is
-    /// nothing sound to substitute (mixed script).
-    pub replacement: String,
+    /// What `sanitize` puts in place of each code point of the run: empty for hidden
+    /// characters, a space for look-alike spaces, the imitated letter for a look-alike, the
+    /// code point itself when there is nothing sound to substitute (mixed script).
+    pub replacement: Vec<String>,
 }
 
 /// Stage 1 fast path (V1-PLAN §3a): `true` when every byte is printable ASCII or
@@ -192,7 +192,7 @@ mod python {
         usize,
         u32,
         Option<String>,
-        String,
+        Vec<String>,
     );
 
     #[pyfunction]
@@ -212,7 +212,8 @@ mod python {
         super::locale_names().collect()
     }
 
-    /// `(family, severity, start, end, utf16_start, utf16_end, first, payload, replacement)` per run;
+    /// `(family, severity, start, end, utf16_start, utf16_end, first, payload, replacements)` per
+    /// run, one replacement string per code point;
     /// `allow` is `(first, last)` code point ranges never flagged.
     #[pyfunction]
     #[pyo3(signature = (text, languages=None, allow=None))]

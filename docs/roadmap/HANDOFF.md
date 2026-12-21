@@ -10,23 +10,25 @@ is right — correct this file first, say so, then continue.
 
 ## Current position *(verified 2026-12-21)*
 - **Plan:** `V1-PLAN.md`, milestones M0–M5 (ADR-015). Seasons/arcs in `ROADMAP.md` are superseded.
-- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2 complete (#19–#23). M3a–c (#24–#26) merged; M3d (PDF) on `m3/pdf`, PR open.
+- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2 complete (#19–#23). M3a–d (#24–#27) merged; M3e (`sanitize_file`) on `m3/sanitize`, PR open. M3 done with it except `scan_paths`.
 - **Next release target:** 0.3.0 (end of M2). 0.2.0a2 was skipped by choice.
-- **Review queue:** 1 (M3d) — at cap.
+- **Review queue:** 1 (M3e) — at cap.
 
 ## >>> START HERE (next session)
 1. Step 0 verification (`CLAUDE.md`). Rust is needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
-2. If the M3d PR is still open, don't start new M3 code (review cap). Make the review cheap instead.
-3. Otherwise the last M3 piece: **document sanitize** (V1-PLAN M3): `sanitize_file(src, dst, policy=)`
-   for HTML (rewrite text nodes with `sanitize`, drop hidden elements/comments/`data-*` the policy
-   reports) and DOCX (rewrite `w:t`, remove vanish/tiny/camouflaged runs, comments, deletions); PDF is
-   report-only in 1.0. `sanitize_file` is an approved name (ADR-015); its return (a `Report` of what
-   was removed) and whether HTML output is re-serialised or patched in place are worth one T2 note.
-   Also `scan_paths` (approved name) for batches. Then M4 (CLI).
+2. If the M3e PR is still open, don't start M4 code (review cap). Make the review cheap instead.
+3. **Open Type-1 question (ask before M4): `scan_paths`.** ADR-015 fixed
+   `scan_paths(paths, jobs=8) -> Iterator[Report]`, but a `Report` doesn't say which file it is for.
+   Options: (a) yield `(path, Report)` pairs (changes the approved return type); (b) add an optional
+   `source` field to `Report` (an ADR-014 schema addition, additive); (c) keep `Iterator[Report]` in input
+   order and document zipping. Recommendation: (b), since the CLI's JSON/SARIF output needs the path
+   in the report anyway. Present with M4's CLI questions (≤4 total).
+4. Then **M4 — CLI**: `phantomtext scan|sanitize|eval|attack`, `--format text|json|sarif`,
+   `--fail-on <severity>`, `--config`, exit codes, a renderer that shows invisible characters.
 
 ## Git state *(verified 2026-12-21)*
-- `main` @ `1a7d4f4` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–d (#19–#23), M3a–c (#24–#26).
-- Suite: 1299 passed, 2 skipped on Python 3.12 (the table tests run on 3.14 only); 40 Rust tests; ruff, mypy, clippy clean.
+- `main` @ `0975110` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–d (#19–#23), M3a–d (#24–#27).
+- Suite: 1666 passed, 6 skipped on Python 3.12 (the table tests run on 3.14 only); 40 Rust tests; ruff, mypy, clippy clean.
 
 ## Done
 - 2026-08-03 — ARC-001 (governance) + ARC-002 (src layout / hygiene). *(#1, #3)*
@@ -60,13 +62,14 @@ is right — correct this file first, say so, then continue.
 - **2026-12-21 — M3a (#24).** HTML loader, `scan_file`, HTML corpus.
 - **2026-12-21 — M3b (#25).** HTML document-level families + generators; legit hidden UI reported Low.
 - **2026-12-21 — M3c (#26).** DOCX: hidden runs, tiny fonts, camouflage, comments/deletions/properties.
+- **2026-12-21 — M3d (#27).** PDF via pypdfium2; OCR layers over images reported Low.
 
 ## Next steps
-1. M3d review + merge.
-2. Document sanitize + `scan_paths` (see START HERE) → M3 done; then M4 (CLI, JSON/SARIF, exit codes).
+1. M3e review + merge → M3 done (but `scan_paths`).
+2. M4 gate: `scan_paths` shape + CLI questions (≤4), then M4.
 
 ## Open questions / awaiting maintainer
-- M3d PR review. Nothing else is blocked on the maintainer.
+- M3e PR review; the `scan_paths` Type-1 question (see START HERE).
 
 ## Post-mortem: why the project stalled 2026-08-05 → 2026-09-10
 Recorded here so a future session does not recreate the conditions.

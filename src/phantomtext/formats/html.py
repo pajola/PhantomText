@@ -487,3 +487,51 @@ def scan_html(
         if applied is not None:
             out.append(applied)
     return Report(tuple(out))
+
+
+def _apply(source: str, edits: list[tuple[int, int, str]]) -> str:
+    """``source`` with each ``(start, end, replacement)`` applied; an edit inside a larger one is
+    dropped (a character fix inside text that's removed anyway)."""
+    kept: list[tuple[int, int, str]] = []
+    for start, end, new in sorted(edits, key=lambda e: (e[0], -(e[1] - e[0]))):
+        if kept and start < kept[-1][1]:
+            continue
+        kept.append((start, end, new))
+    out, at = [], 0
+    for start, end, new in kept:
+        out.append(source[at:start])
+        out.append(new)
+        at = end
+    out.append(source[at:])
+    return "".join(out)
+
+
+def sanitize_html(
+    source: str, *, policy: Policy | None = None, languages: Iterable[str] | None = None
+) -> tuple[str, Report]:
+    """``source`` with what :func:`scan_html` reports undone, and that report.
+
+    Edits are made in place, so the rest of the document stays byte-for-byte. Each flagged
+    character's source (raw, or an ``&#x...;`` reference) becomes its replacement, HTML-escaped;
+    hidden text is removed (its element stays, empty); comments are removed whole; metadata
+    attribute values are emptied. Mixed-script letters with no look-alike stay.
+    """
+    doc = extract(source)
+    report = scan_html(source, policy=policy, languages=languages)
+    edits: list[tuple[int, int, str]] = []
+    for h in _hits(doc.text, policy, languages):
+        if policy is not None and policy.level(h.family) == "off":
+            continue
+        for k, new in enumerate(h.replacements):
+            i = h.start + k
+            start, end = doc.origin[i]
+            if (start, end) != NO_SOURCE and new != doc.text[i]:
+                edits.append((start, end, html.escape(new, quote=False)))
+    for f in report.findings:
+        if f.id.startswith("PT.DOC."):
+            start, end = f.span.char_start, f.span.char_end
+            if source[max(0, start - 4) : start] == "<!--":
+                close = source.find("-->", end)
+                start, end = start - 4, (close + 3 if close >= 0 else end)
+            edits.append((start, end, ""))
+    return _apply(source, edits), report
