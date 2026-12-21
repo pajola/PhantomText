@@ -246,7 +246,7 @@ Five milestones. One PR per bullet. Each milestone ends with green CI and a tag.
 - Benchmarks, then the Rust-vs-lxml decision for DOCX/HTML, recorded as one ADR.
 
 **M4 — Surfaces** (`1.0.0rc1`)
-- CLI: `phantomtext scan|sanitize|eval|attack`, `--config`, `--format text|json|sarif`, `--fail-on <severity>`, exit codes for CI, a renderer that makes invisible characters visible.
+- CLI (ADR-017): `phantomtext scan [PATH…|-]`, `sanitize SRC (-o DST | --in-place)`, `eval`, `attack`; `--format text|json|sarif`, `--fail-on` (default `low`), `--languages`, `--config`/`--no-config`, `--jobs`; exit codes 0/1/2; `Report.source` names the file.
 - `scan_paths(…, jobs=N)` streaming iterator; pre-commit hook; GitHub Action.
 - Attack parity: inject/obfuscate for every P0 family (doubles as the corpus generator).
 
