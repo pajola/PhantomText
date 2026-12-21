@@ -45,3 +45,4 @@ Format: `YYYY-MM-DD — [T2] <decision> — <one-line rationale>`
 - 2026-12-21 — [T2] M0: legacy zero-width obfuscator now picks from all 5 symbols (was `randint(0, n-1)`, which never emitted U+FEFF) while swapping numpy for stdlib `random`.
 - 2026-12-21 — [T2] M0: deleted `test_stubs_xfail.py` — it pinned stubs in code now frozen for removal; they will never be implemented.
 - 2026-12-21 — [T2] M0: `Severity(str, Enum)` keeps `noqa: UP042` — moving to `StrEnum` changes `str()` output of a schema type; decide with the M2 kernel.
+- 2026-12-21 — [T2] M0: PyO3 0.25 → 0.30 (MSRV 1.85) — 0.25.1 is in range of GHSA-36hh-v3qg-5jq4 and GHSA-chgr-c6px-7xpp (both fixed in 0.29.0); no code changes needed.

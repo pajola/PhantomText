@@ -2,7 +2,7 @@
 name = "phantomtext-core"
 version = "0.2.0-alpha.1"
 edition = "2021"
-rust-version = "1.74"
+rust-version = "1.85"
 license = "MIT"
 description = "Scanning kernel for PhantomText"
 repository = "https://github.com/pajola/PhantomText"
@@ -18,7 +18,7 @@ crate-type = ["cdylib", "rlib"]
 python = ["dep:pyo3"]
 
 [dependencies]
-pyo3 = { version = "0.25", features = ["abi3-py311"], optional = true }
+pyo3 = { version = "0.30", features = ["abi3-py311"], optional = true }
 
 [profile.release]
 lto = "fat"
