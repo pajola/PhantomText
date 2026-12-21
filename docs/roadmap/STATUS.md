@@ -4,7 +4,7 @@ What PhantomText can actually do. Update whenever a capability lands. Plan: `V1-
 
 **Legend:** ✅ implemented & tested · 🟡 partial · ☐ planned · ⊘ superseded
 
-_Last updated: 2026-12-21 (M2c)._
+_Last updated: 2026-12-21 (M2 leftovers)._
 
 The 0.1 API (`ContentObfuscator`, `ContentInjector`, `FileScanner`, `FileSanitizer`) still works from
 `phantomtext.legacy` with a DeprecationWarning; it is removed in 1.1 (ADR-015). It is not tracked below.
@@ -20,7 +20,7 @@ The 0.1 API (`ContentObfuscator`, `ContentInjector`, `FileScanner`, `FileSanitiz
 | Eval harness: P/R/F1 per family × format, baseline, CI gate | ✅ | `phantomtext.eval`, `corpus/baseline.json` (M1c) |
 | `pt.scan(text)`: every `PT.INVIS.*` family | ✅ | `_scan.py` + kernel (M2a), with legitimate-use guards (M2b) |
 | `PT.DECEIVE.*`: zalgo, styled, homoglyph, confusable, mixed script | ✅ | kernel stage 3–4 (M2b) |
-| Payload decoding (severity booster), bidi balance | ☐ | later M2 PR |
+| Payload decoding (severity booster, quoted in the message), bidi balance | ✅ | `rust/src/payload.rs`, `scan.rs` (M2) |
 | Language acceptance (`languages=`), 83 CLDR locales | ✅ | kernel + `rust/data/cldr/` (M2c) |
 | `Policy`, `sanitize` | ☐ | M2d |
 | CLI `phantomtext scan\|sanitize\|eval\|attack` | ☐ | M4 (`python -m phantomtext.eval` exists now) |

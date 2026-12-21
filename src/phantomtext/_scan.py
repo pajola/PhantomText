@@ -11,6 +11,7 @@ from .core.report import Finding, Provenance, Report, Severity, Span
 
 _SURROGATE = re.compile("[\ud800-\udfff]")
 _PROVENANCE = Provenance("string")
+_SHOWN = 120  # characters of a decoded payload quoted in a message
 
 
 def _describe(cp: int) -> str:
@@ -27,12 +28,16 @@ def _finding(
     u16_start: int,
     u16_end: int,
     first: int,
+    payload: str | None = None,
 ) -> Finding:
     n = end - start
     if first == 0x1B and n > 1:
         what = f"ANSI escape sequence {text[start:end]!a}"
     else:
         what = _describe(first) + (f" and {n - 1} more" if n > 1 else "")
+    if payload is not None:
+        shown = payload if len(payload) <= _SHOWN else payload[:_SHOWN] + "..."
+        what += f"; hidden text: {shown!r}"
     return Finding(
         id=family,
         severity=Severity(severity),
