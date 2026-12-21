@@ -7,12 +7,15 @@ samples must produce findings that match their labels.
 |------|------|-----------|
 | `benign/<lang>.txt` | Original text, one sample per blank-line-separated paragraph | hand |
 | `manifest.jsonl` | Every benign sample plus every attacked variant, with labels | `python -m phantomtext.corpus build` |
+| `baseline.json` | The default detector's counts per family; CI fails if they change | `python -m phantomtext.eval --update` |
 
 Invisible characters are written as `\uXXXX` / `\UXXXXXXXX` escapes in both files, so every one shows in a diff.
 
 ```bash
 uv run --no-sync python -m phantomtext.corpus build   # after editing benign/
 uv run --no-sync python -m phantomtext.corpus check   # exit 1 if manifest.jsonl is stale
+uv run --no-sync python -m phantomtext.eval           # score the default detector
+uv run --no-sync python -m phantomtext.eval --update  # after a detector or corpus change
 ```
 
 ## Benign: the legitimate uses each file exercises

@@ -1,55 +1,35 @@
 # STATUS — Implemented vs Not
 
-The single source of truth for what PhantomText can actually do. Update this whenever a capability lands.
-Ideally this table becomes auto-generated from a capability registry (Season 1).
+What PhantomText can actually do. Update whenever a capability lands. Plan: `V1-PLAN.md` (M0–M5).
 
-**Cell legend:** ✅ implemented & tested · 🟡 works but unverified/partial · 🚧 stub/placeholder · ☐ planned · — N/A
+**Legend:** ✅ implemented & tested · 🟡 partial · ☐ planned · ⊘ superseded
 
-_Last updated: 2026-08-03 (baseline from `phantomtext` 0.1.1 — pre-rebuild)._
+_Last updated: 2026-12-21 (M1c)._
 
-## Attacks × formats
+The 0.1 API (`ContentObfuscator`, `ContentInjector`, `FileScanner`, `FileSanitizer`) still works from
+`phantomtext.legacy` with a DeprecationWarning; it is removed in 1.1 (ADR-015). It is not tracked below.
 
-Columns: **str** = raw Unicode string · then file formats · **Detect** = scanner finds it · **Sanitize** = remover fixes it.
-
-### Obfuscation
-| Technique | str | txt | html | docx | pdf | Detect | Sanitize |
-|-----------|:---:|:---:|:----:|:----:|:---:|:------:|:--------:|
-| zero-width characters | 🟡 | ☐ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
-| homoglyph characters  | 🟡 | ☐ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
-| diacritical marks     | 🟡 | ☐ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
-| bidi / reordering     | 🟡 | ☐ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
-| unicode tags block    | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| variation selectors   | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| whitespace substitution | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-| full confusables      | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
-
-### Injection
-| Technique | str | txt | html | docx | pdf | Detect | Sanitize |
-|-----------|:---:|:---:|:----:|:----:|:---:|:------:|:--------:|
-| zero-size      | — | — | 🟡 | 🟡 | 🟡 | ☐ | ☐ |
-| transparent    | — | — | 🟡 | 🟡 | 🟡 | ☐ | ☐ |
-| out-of-bound   | — | — | 🚧 | 🚧 | 🚧 | ☐ | ☐ |
-| camouflage     | — | — | 🚧 | 🚧 | 🚧 | ☐ | ☐ |
-| metadata       | — | — | ☐ | ☐ | ☐ | ☐ | ☐ |
-| font poisoning | — | — | ☐ | ☐ | ☐ | ☐ | ☐ |
-
-_(ARC-102) The homoglyph table is vendored offline — the library makes no runtime network calls anywhere._
-
-## Cross-cutting capabilities
-| Capability | Status | Notes |
+## v1 capabilities
+| Capability | Status | Where |
 |-----------|:------:|-------|
-| Unified attack base (`core/base.py`) | ✅ | ARC-101 — Attack/ObfuscationAttack/InjectionAttack + `name`/`family` |
-| Fully offline (no runtime network) | ✅ | ARC-102 — vendored UTS#39 table; `requests` dropped |
-| Threat taxonomy (`docs/spec/TAXONOMY.md`) | ✅ | ARC-201 (#10) — 8 `PT.INVIS.*` + 5 `PT.DECEIVE.*` + 8 `PT.DOC.*` families (21 total) with legitimate-use notes, severity/detectability, and citations. No detector code yet — ARC-202/203/204/301+ implement against this spec. |
-| Finding schema & severity model | ✅ | ARC-202 (ADR-014) — `phantomtext.core.report`: `Finding`/`Report`/`Span`/`Provenance`, JSON round-trip, SARIF 2.1.0 export. Not re-exported from `phantomtext` (public API shape is ARC-301). No detector produces one yet. |
-| Ground-truth corpus | ☐ | ARC-203 |
-| Evaluation harness (precision/recall) | ☐ | ARC-204 |
-| Core detection registry | ☐ | ARC-301 |
-| String-first API | ⊘ | superseded (ADR-009); string-first-ness itself carried forward into ARC-301's core architecture |
-| SecurityPolicy / profiles | ☐ | ARC-304 |
-| Batch / parallel processing | ☐ | ARC-602 |
-| CLI | ☐ | ARC-601 |
-| Docs site | ☐ | ARC-603 |
-| Build/packaging (Hatchling, PEP 621) | ✅ | ARC-003 |
-| CI (ruff + build-import + pytest matrix + mypy) | ✅ | ARC-003/004 (mypy non-blocking) |
-| Offline deterministic test suite | ✅ | ARC-004 — 21 passed, 2 xfailed, no network |
+| Threat taxonomy, 24 family IDs | ✅ | `docs/spec/TAXONOMY.md`, `core/families.py` (ADR-013, ADR-015) |
+| `Finding` / `Report` schema, JSON, SARIF | ✅ | `core/report.py` (ADR-014) |
+| Rust kernel (PyO3, abi3-py311) + wheels for 7 targets | 🟡 | `rust/` — skeleton only (`is_plain_ascii`); detection lands in M2 |
+| Text-level attack generators (15 techniques) | ✅ | `phantomtext.attacks` (M1a) |
+| Ground-truth corpus: 19 languages, 60 benign + 559 positive | ✅ | `corpus/`, `phantomtext.corpus` (M1b) |
+| Eval harness: P/R/F1 per family × format, baseline, CI gate | ✅ | `phantomtext.eval`, `corpus/baseline.json` (M1c) |
+| Plaintext detector + language acceptance | ☐ | M2 |
+| Public API `scan` / `sanitize` / `Policy` | ☐ | M2–M3 |
+| CLI `phantomtext scan\|sanitize\|eval\|attack` | ☐ | M4 (`python -m phantomtext.eval` exists now) |
+| HTML / DOCX / PDF loaders + document-level generators | ☐ | M3 |
+| Docs site | ☐ | M5 |
+| Fully offline (no runtime network) | ✅ | ADR-004 |
+
+## Corpus coverage
+22 of 24 family IDs have positives. No generator: `PT.INVIS.PRIVATE_USE`, `PT.DECEIVE.MIXED_SCRIPT`
+(its positives are homoglyph/confusable output). `PT.DOC.*` positives arrive with M3.
+
+## Current baseline
+`corpus/baseline.json` grades `phantomtext.eval:naive`, a category-only reference detector: 100% recall on
+every `PT.INVIS.*` family, nothing on `PT.DECEIVE.*`, 18/60 benign samples flagged. The M2 detector
+replaces it as the default and must beat it.

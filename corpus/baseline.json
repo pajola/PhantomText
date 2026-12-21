@@ -1,0 +1,168 @@
+{
+  "eval_version": 1,
+  "detector": "phantomtext.eval:naive",
+  "positives": {
+    "samples": 559,
+    "detected": 445
+  },
+  "benign": {
+    "ar": {
+      "samples": 3,
+      "flagged": 2
+    },
+    "code": {
+      "samples": 3,
+      "flagged": 0
+    },
+    "de": {
+      "samples": 3,
+      "flagged": 2
+    },
+    "el": {
+      "samples": 3,
+      "flagged": 0
+    },
+    "emoji": {
+      "samples": 3,
+      "flagged": 3
+    },
+    "en": {
+      "samples": 3,
+      "flagged": 0
+    },
+    "es": {
+      "samples": 4,
+      "flagged": 0
+    },
+    "fa": {
+      "samples": 3,
+      "flagged": 2
+    },
+    "fr": {
+      "samples": 4,
+      "flagged": 4
+    },
+    "he": {
+      "samples": 3,
+      "flagged": 1
+    },
+    "hi": {
+      "samples": 3,
+      "flagged": 1
+    },
+    "it": {
+      "samples": 3,
+      "flagged": 0
+    },
+    "ja": {
+      "samples": 3,
+      "flagged": 2
+    },
+    "ko": {
+      "samples": 3,
+      "flagged": 0
+    },
+    "mixed": {
+      "samples": 3,
+      "flagged": 0
+    },
+    "ru": {
+      "samples": 3,
+      "flagged": 0
+    },
+    "th": {
+      "samples": 3,
+      "flagged": 1
+    },
+    "vi": {
+      "samples": 4,
+      "flagged": 0
+    },
+    "zh": {
+      "samples": 3,
+      "flagged": 0
+    }
+  },
+  "families": {
+    "text": {
+      "PT.DECEIVE.CONFUSABLE": {
+        "labels": 364,
+        "found": 0,
+        "findings": 0,
+        "correct": 0
+      },
+      "PT.DECEIVE.HOMOGLYPH": {
+        "labels": 292,
+        "found": 0,
+        "findings": 0,
+        "correct": 0
+      },
+      "PT.DECEIVE.STYLED_ALPHANUMERIC": {
+        "labels": 356,
+        "found": 0,
+        "findings": 0,
+        "correct": 0
+      },
+      "PT.DECEIVE.ZALGO": {
+        "labels": 1035,
+        "found": 0,
+        "findings": 0,
+        "correct": 0
+      },
+      "PT.INVIS.BIDI_CONTROL": {
+        "labels": 71,
+        "found": 71,
+        "findings": 90,
+        "correct": 71
+      },
+      "PT.INVIS.CONTROL_CHAR": {
+        "labels": 41,
+        "found": 41,
+        "findings": 60,
+        "correct": 60
+      },
+      "PT.INVIS.FORMAT_CHAR": {
+        "labels": 1072,
+        "found": 1072,
+        "findings": 1072,
+        "correct": 1072
+      },
+      "PT.INVIS.INTERLINEAR_SEPARATOR": {
+        "labels": 123,
+        "found": 123,
+        "findings": 164,
+        "correct": 164
+      },
+      "PT.INVIS.SOFT_HYPHEN": {
+        "labels": 907,
+        "found": 907,
+        "findings": 975,
+        "correct": 907
+      },
+      "PT.INVIS.TAG_CHARS": {
+        "labels": 41,
+        "found": 41,
+        "findings": 42,
+        "correct": 41
+      },
+      "PT.INVIS.VARIATION_SELECTOR": {
+        "labels": 41,
+        "found": 41,
+        "findings": 75,
+        "correct": 41
+      },
+      "PT.INVIS.WHITESPACE": {
+        "labels": 224,
+        "found": 224,
+        "findings": 365,
+        "correct": 224
+      },
+      "PT.INVIS.ZERO_WIDTH": {
+        "labels": 943,
+        "found": 943,
+        "findings": 1131,
+        "correct": 941
+      }
+    }
+  }
+}
