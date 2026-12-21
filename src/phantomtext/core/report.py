@@ -5,26 +5,26 @@ module scans text. It exists so that a detector (Season 3), the ground-truth
 corpus (ARC-203), and the evaluation harness (ARC-204) all have one settled
 shape to build against.
 
-Not re-exported from :mod:`phantomtext` — the top-level public API shape is a
-Type-1 decision reserved for ARC-301. Import from this module directly:
-``from phantomtext.core.report import Finding, Report``.
+Re-exported from :mod:`phantomtext` (ADR-015). Schema 1.1 adds ``Report.source``
+(ADR-017): the file a report is for, ``None`` for a scanned string.
 """
 
 from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Literal
 
-__all__ = ["Finding", "Provenance", "Report", "Severity", "Span"]
+__all__ = ["Finding", "Provenance", "Report", "Severity", "Span", "sarif_log"]
 
 #: Current schema version (ADR-014, D2). Bump the minor component for
 #: additive (new optional field) changes, the major component for anything
 #: that could break an existing consumer (a field renamed, removed, or
 #: retyped).
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"
 
 # frozen=True only, deliberately not slots=True: combining the two triggers a
 # known CPython bug (dataclasses generates a broken __setattr__ that raises a
@@ -202,22 +202,21 @@ class Finding:
             remediation=data.get("remediation"),
         )
 
-    def to_sarif_result(self) -> dict[str, Any]:
-        """One SARIF ``result`` object for this finding (ADR-014, D3)."""
+    def to_sarif_result(self, uri: str | None = None) -> dict[str, Any]:
+        """One SARIF ``result`` object for this finding (ADR-014, D3), in file ``uri``."""
+        location: dict[str, Any] = {
+            "region": {
+                "charOffset": self.span.char_start,
+                "charLength": self.span.char_end - self.span.char_start,
+            }
+        }
+        if uri is not None:
+            location["artifactLocation"] = {"uri": uri}
         return {
             "ruleId": self.id,
             "level": _SARIF_LEVEL[self.severity],
             "message": {"text": self.message},
-            "locations": [
-                {
-                    "physicalLocation": {
-                        "region": {
-                            "charOffset": self.span.char_start,
-                            "charLength": self.span.char_end - self.span.char_start,
-                        }
-                    }
-                }
-            ],
+            "locations": [{"physicalLocation": location}],
             "properties": {
                 "phantomtext_severity": self.severity.value,
                 "confidence": self.confidence,
@@ -231,18 +230,22 @@ class Report:
 
     findings: tuple[Finding, ...] = field(default_factory=tuple)
     schema_version: str = SCHEMA_VERSION
+    #: The file this report is for (ADR-017; schema 1.1), ``None`` for a scanned string.
+    source: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "schema_version": self.schema_version,
-            "findings": [f.to_dict() for f in self.findings],
-        }
+        d: dict[str, Any] = {"schema_version": self.schema_version}
+        if self.source is not None:
+            d["source"] = self.source
+        d["findings"] = [f.to_dict() for f in self.findings]
+        return d
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Report:
         return cls(
             findings=tuple(Finding.from_dict(f) for f in data["findings"]),
             schema_version=data.get("schema_version", SCHEMA_VERSION),
+            source=data.get("source"),
         )
 
     def to_json(self) -> str:
@@ -263,23 +266,30 @@ class Report:
         Covers the fields PhantomText's own findings need; it is not a
         general-purpose SARIF writer.
         """
-        rule_ids = sorted({f.id for f in self.findings})
-        return {
-            "$schema": (
-                "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/"
-                "master/Schemata/sarif-schema-2.1.0.json"
-            ),
-            "version": "2.1.0",
-            "runs": [
-                {
-                    "tool": {
-                        "driver": {
-                            "name": "phantomtext",
-                            "informationUri": "https://github.com/pajola/PhantomText",
-                            "rules": [{"id": rule_id} for rule_id in rule_ids],
-                        }
-                    },
-                    "results": [f.to_sarif_result() for f in self.findings],
-                }
-            ],
-        }
+        return sarif_log([self])
+
+
+def sarif_log(reports: Iterable[Report]) -> dict[str, Any]:
+    """One SARIF 2.1.0 log for several reports: one run, a result per finding, each located in
+    its report's ``source`` file."""
+    reports = list(reports)
+    rule_ids = sorted({f.id for r in reports for f in r.findings})
+    return {
+        "$schema": (
+            "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/"
+            "master/Schemata/sarif-schema-2.1.0.json"
+        ),
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "phantomtext",
+                        "informationUri": "https://github.com/pajola/PhantomText",
+                        "rules": [{"id": rule_id} for rule_id in rule_ids],
+                    }
+                },
+                "results": [f.to_sarif_result(r.source) for r in reports for f in r.findings],
+            }
+        ],
+    }

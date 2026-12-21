@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import os
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from os import PathLike
 from pathlib import Path
 
@@ -13,7 +16,19 @@ from .docx import sanitize_docx, scan_docx
 from .html import sanitize_html, scan_html
 from .pdf import scan_pdf
 
-__all__ = ["BINARY", "FORMATS", "sanitize_file", "scan_file", "scan_source"]
+__all__ = [
+    "BINARY",
+    "FORMATS",
+    "SKIPPED_DIRS",
+    "files",
+    "sanitize_file",
+    "scan_file",
+    "scan_paths",
+    "scan_source",
+]
+
+#: Directory names a directory walk never enters (hidden directories are skipped too).
+SKIPPED_DIRS = frozenset({"node_modules", "__pycache__", "venv", "site-packages", "dist", "build"})
 
 #: File suffix -> format name.
 FORMATS = {
@@ -83,7 +98,8 @@ def scan_file(
             f"{path}: unsupported file type {path.suffix!r}; supported: {sorted(FORMATS)}"
         )
     source = path.read_bytes() if fmt in BINARY else read_text(path)
-    return scan_source(source, fmt, policy=policy, languages=languages)
+    report = scan_source(source, fmt, policy=policy, languages=languages)
+    return replace(report, source=str(path))
 
 
 def sanitize_file(
@@ -120,7 +136,7 @@ def sanitize_file(
     if fmt == "docx":
         data, report = sanitize_docx(src.read_bytes(), policy=policy, languages=languages)
         dst.write_bytes(data)
-        return report
+        return replace(report, source=str(src))
     text = read_text(src)
     if fmt == "html":
         out, report = sanitize_html(text, policy=policy, languages=languages)
@@ -128,4 +144,41 @@ def sanitize_file(
         report = scan(text, policy=policy, languages=languages)
         out = sanitize(text, policy=policy, languages=languages)
     dst.write_bytes(out.encode("utf-8", errors="surrogateescape"))
-    return report
+    return replace(report, source=str(src))
+
+
+def files(paths: Iterable[str | PathLike[str]]) -> Iterator[Path]:
+    """The files ``paths`` name: each file as given, and each directory's supported files,
+    recursively and sorted, skipping hidden directories and :data:`SKIPPED_DIRS`."""
+    for p in map(Path, paths):
+        if not p.is_dir():
+            yield p
+            continue
+        for root, dirs, names in os.walk(p):
+            dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in SKIPPED_DIRS)
+            for name in sorted(names):
+                if Path(name).suffix.lower() in FORMATS:
+                    yield Path(root) / name
+
+
+def scan_paths(
+    paths: Iterable[str | PathLike[str]],
+    *,
+    policy: Policy | None = None,
+    languages: Iterable[str] | None = None,
+    jobs: int = 8,
+) -> Iterator[Report]:
+    """:func:`scan_file` over files and directories (see :func:`files`), ``jobs`` at a time; reports
+    come in path order, each naming its file in ``source``. An unreadable or unsupported file
+    raises when its turn comes.
+
+    >>> import phantomtext as pt, tempfile, pathlib
+    >>> d = pathlib.Path(tempfile.mkdtemp())
+    >>> _ = (d / "a.txt").write_text("clean", encoding="utf-8")
+    >>> _ = (d / "b.txt").write_text("pay" + chr(0x200B) + "load", encoding="utf-8")
+    >>> [(pathlib.Path(r.source).name, len(r.findings)) for r in pt.scan_paths([d])]
+    [('a.txt', 0), ('b.txt', 1)]
+    """
+    langs = list(languages) if languages is not None else None
+    with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        yield from pool.map(lambda f: scan_file(f, policy=policy, languages=langs), files(paths))

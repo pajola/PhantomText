@@ -12,6 +12,7 @@ import phantomtext
 def test_top_level_exports_no_legacy_names():
     assert sorted(phantomtext.__all__) == [
         "Finding", "Policy", "Report", "Severity", "sanitize", "sanitize_file", "scan", "scan_file",
+        "scan_paths",
     ]  # fmt: skip
 
 

@@ -180,3 +180,26 @@ def test_sarif_rules_are_deduplicated_and_sorted():
     )
     rule_ids = [r["id"] for r in report.to_sarif()["runs"][0]["tool"]["driver"]["rules"]]
     assert rule_ids == ["PT.DOC.OFFPAGE_CLIP", "PT.INVIS.ZERO_WIDTH"]
+
+
+# --- schema 1.1: Report.source (ADR-017) ---------------------------------------------------
+
+
+def test_source_round_trips_and_is_optional():
+    from phantomtext.core.report import SCHEMA_VERSION
+
+    assert SCHEMA_VERSION == "1.1"
+    r = Report(source="docs/page.html")
+    assert Report.from_dict(r.to_dict()).source == "docs/page.html"
+    assert "source" not in Report().to_dict()
+    old = {"schema_version": "1.0", "findings": []}  # a 1.0 report still loads
+    assert Report.from_dict(old).source is None
+
+
+def test_sarif_log_locates_each_finding_in_its_file():
+    from phantomtext.core.report import Finding, Provenance, Severity, Span, sarif_log
+
+    f = Finding("PT.INVIS.ZERO_WIDTH", Severity.HIGH, 1.0, Span(1, 2), "m", Provenance("string"))
+    log = sarif_log([Report((f,), source="a.txt"), Report((f,), source="b.txt"), Report((f,))])
+    locs = [r["locations"][0]["physicalLocation"] for r in log["runs"][0]["results"]]
+    assert [loc.get("artifactLocation", {}).get("uri") for loc in locs] == ["a.txt", "b.txt", None]

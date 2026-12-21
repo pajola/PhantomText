@@ -4,7 +4,7 @@ What PhantomText can actually do. Update whenever a capability lands. Plan: `V1-
 
 **Legend:** ✅ implemented & tested · 🟡 partial · ☐ planned · ⊘ superseded
 
-_Last updated: 2026-12-21 (M3e)._
+_Last updated: 2026-12-21 (M4)._
 
 The 0.1 API (`ContentObfuscator`, `ContentInjector`, `FileScanner`, `FileSanitizer`) still works from
 `phantomtext.legacy` with a DeprecationWarning; it is removed in 1.1 (ADR-015). It is not tracked below.
@@ -23,11 +23,11 @@ The 0.1 API (`ContentObfuscator`, `ContentInjector`, `FileScanner`, `FileSanitiz
 | Payload decoding (severity booster, quoted in the message), bidi balance | ✅ | `rust/src/payload.rs`, `scan.rs` (M2) |
 | Language acceptance (`languages=`), 83 CLDR locales | ✅ | kernel + `rust/data/cldr/` (M2c) |
 | `Policy` (overrides, allowlist, `languages`, TOML discovery) and `sanitize` | ✅ | `policy.py`, `_scan.py`, kernel replacements (M2d, ADR-016) |
-| CLI `phantomtext scan\|sanitize\|eval\|attack` | ☐ | M4 (`python -m phantomtext.eval` exists now) |
+| CLI `phantomtext scan\|sanitize\|eval\|attack`, text/JSON/SARIF, `--fail-on`, exit codes 0/1/2 | ✅ | `cli.py`, ADR-017 (M4) |
 | `scan_file`: `.txt`/`.md`, `.html`/`.htm`, `.docx`, `.pdf` (source or extracted-text offsets; element, part or page) | ✅ | `formats/` (M3a–d) |
 | HTML document-level families (hidden nodes, zero font, fill, camouflage, off-page, metadata) + generators | ✅ | `formats/html.py`, `formats/css.py`, `attacks/html.py` (M3b) |
 | `sanitize_file`: text, Markdown, HTML (in-place edits), DOCX (XML rewrite); PDF report-only | ✅ | `formats/` (M3e) |
-| `scan_paths` (batch) | ☐ | needs a Type-1 decision: a `Report` doesn't name its file |
+| `scan_paths` (batch, threaded) and `Report.source` (schema 1.1) | ✅ | ADR-017 (M4) |
 | `scan_file` for `.docx`: character-level + hidden runs, tiny font, camouflage, comments/deletions/properties; generators | ✅ | `formats/docx.py`, `attacks/docx.py` (M3c) |
 | `scan_file` for `.pdf` (pypdfium2): character-level + tiny text, invisible render modes (OCR layers Low), white text, off-page, annotations/properties; generators | ✅ | `formats/pdf.py`, `attacks/pdf.py` (M3d) |
 | Docs site | ☐ | M5 |

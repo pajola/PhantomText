@@ -15,6 +15,7 @@ box (OFFPAGE_CLIP), and annotation contents and ``Subject``/``Keywords`` (METADA
 from __future__ import annotations
 
 import ctypes
+import threading
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
@@ -28,6 +29,8 @@ from .css import contrast
 from .html import MIN_WORDS, SENTENCE_WORDS, WHITE, Hidden, _raised, word_count
 
 __all__ = ["PdfExtracted", "extract_pdf", "scan_pdf"]
+
+_PDFIUM = threading.Lock()
 
 ZERO_FONT = "PT.DOC.ZERO_SIZE_FONT"
 FILL = "PT.DOC.INVISIBLE_FILL"
@@ -218,7 +221,8 @@ def scan_pdf(
     data: bytes, *, policy: Policy | None = None, languages: Iterable[str] | None = None
 ) -> Report:
     """Character- and document-level findings in a PDF's text layer, at offsets into it."""
-    doc = extract_pdf(data)
+    with _PDFIUM:  # pdfium is not thread-safe; scan_paths scans in threads
+        doc = extract_pdf(data)
     findings: list[Finding] = []
     for h in _hits(doc.text, policy, languages):
         f = _finding(doc.text, h)

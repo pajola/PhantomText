@@ -52,6 +52,9 @@ dev = [
     "pre-commit>=3.5",
 ]
 
+[project.scripts]
+phantomtext = "phantomtext.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/pajola/PhantomText"
 "Bug Reports" = "https://github.com/pajola/PhantomText/issues"
@@ -86,6 +89,7 @@ select = ["E", "F", "I", "W", "UP", "B", "C4"]
 "tests/test_docx.py" = ["E501"]
 "src/phantomtext/attacks/pdf.py" = ["E501"]
 "src/phantomtext/formats/pdf.py" = ["E501"]
+"src/phantomtext/cli.py" = ["E501"]
 "tests/**" = ["B", "E501", "F401"]
 
 [tool.mypy]
