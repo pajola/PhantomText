@@ -46,3 +46,9 @@ Format: `YYYY-MM-DD — [T2] <decision> — <one-line rationale>`
 - 2026-12-21 — [T2] M0: deleted `test_stubs_xfail.py` — it pinned stubs in code now frozen for removal; they will never be implemented.
 - 2026-12-21 — [T2] M0: `Severity(str, Enum)` keeps `noqa: UP042` — moving to `StrEnum` changes `str()` output of a schema type; decide with the M2 kernel.
 - 2026-12-21 — [T2] M0: PyO3 0.25 → 0.30 (MSRV 1.85) — 0.25.1 is in range of GHSA-36hh-v3qg-5jq4 and GHSA-chgr-c6px-7xpp (both fixed in 0.29.0); no code changes needed.
+- 2026-12-21 — [T2] M1 split into M1a (generators), M1b (corpus), M1c (eval); document-level generators move to M3 — they need the M3 loaders to be checked, and three PRs keep each review small.
+- 2026-12-21 — [T2] M1a: generators are Python, not Rust — they produce test data, not the scan hot path.
+- 2026-12-21 — [T2] M1a: labels cover only added or substituted code points (zalgo: the marks, not the base; bidi: the controls, not the reordered word); M1c matches findings to labels by span overlap.
+- 2026-12-21 — [T2] M1a: `homoglyph` labels `PT.DECEIVE.HOMOGLYPH`, `confusable` labels `PT.DECEIVE.CONFUSABLE`; how eval credits CONFUSABLE findings on HOMOGLYPH labels (TAXONOMY: HOMOGLYPH ⊂ CONFUSABLE) is settled in M1c.
+- 2026-12-21 — [T2] M1a: no `mixed_script` generator — matrix row C2 is detect/sanitize only; its positives are homoglyph/confusable output.
+- 2026-12-21 — [T2] M1a: `core/families.py` is the one in-code list of family IDs; `Label` rejects anything outside it.
