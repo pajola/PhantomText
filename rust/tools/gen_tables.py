@@ -4,10 +4,12 @@
 - ``PROPS``: script and letter/mark/emoji flags per code point, for stages 3-4.
 - ``COMPOSE``: canonical pairs (base, mark) -> composite, to tell accents from Zalgo.
 - ``CONFUSABLE``: UTS#39 intentional confusable pairs plus TAXONOMY's homoglyph pairs, both ways.
+- ``LOCALES``: per language, the characters CLDR expects in its text (V1-PLAN §3b).
 
 General category, decompositions and NFC come from this interpreter's ``unicodedata``, pinned to
 :data:`UNICODE_VERSION`. Script and emoji properties come from the vendored files in
-``rust/data/ucd/`` (Python has neither). The output is reproducible::
+``rust/data/ucd/`` (Python has neither); exemplar sets from ``rust/data/cldr/`` (CLDR 46).
+The output is reproducible::
 
     python3.14 rust/tools/gen_tables.py           # rewrite rust/src/tables.rs
     python3.14 rust/tools/gen_tables.py --check   # exit 1 if it is stale
@@ -15,6 +17,7 @@ General category, decompositions and NFC come from this interpreter's ``unicoded
 
 from __future__ import annotations
 
+import json
 import sys
 import unicodedata
 from pathlib import Path
@@ -23,6 +26,7 @@ UNICODE_VERSION = "16.0.0"
 RUST = Path(__file__).resolve().parents[1]
 OUT = RUST / "src" / "tables.rs"
 UCD = RUST / "data" / "ucd"
+CLDR = RUST / "data" / "cldr"
 INTENTIONAL = RUST.parent / "src" / "phantomtext" / "data" / "intentional.txt"
 
 # Class IDs. ``rust/src/lib.rs`` maps each to a family and a default severity.
@@ -207,6 +211,91 @@ def confusables() -> list[tuple[int, int]]:
     return sorted(pairs)
 
 
+# --- languages (CLDR exemplar sets) -------------------------------------------------
+
+CLDR_SETS = ("exemplarCharacters", "auxiliary", "punctuation", "numbers")
+# Hidden characters V1-PLAN §3b/§4 allows for a language that CLDR doesn't list.
+EXTRA = {
+    "fr": "\u00a0\u202f",  # NBSP before ; : ! ? and in « », narrow NBSP in numbers
+    **dict.fromkeys(("de", "nl", "da", "sv", "nb", "fi", "is", "hu"), "\u00ad"),  # compounds
+}
+# Scripts too large to list letter by letter: a language that uses one accepts all of it.
+WHOLE_SCRIPTS = ("Han", "Hangul", "Hiragana", "Katakana")
+
+
+def parse_unicode_set(text: str) -> set[str]:
+    """The CLDR subset of UnicodeSet syntax: literals, ``\\x`` escapes, ``\\uXXXX``,
+    ``\\UXXXXXXXX``, ``{sequences}`` and ``a-b`` ranges, inside ``[...]``."""
+    s = text.strip()
+    if not (s.startswith("[") and s.endswith("]")):
+        raise ValueError(f"not a UnicodeSet: {text[:30]!r}")
+    s = s[1:-1]
+
+    def one(i: int) -> tuple[str, int]:
+        if s[i] != "\\":
+            return s[i], i + 1
+        if s[i + 1] == "u":
+            return chr(int(s[i + 2 : i + 6], 16)), i + 6
+        if s[i + 1] == "U":
+            return chr(int(s[i + 2 : i + 10], 16)), i + 10
+        return s[i + 1], i + 2
+
+    out: set[str] = set()
+    i = 0
+    while i < len(s):
+        if s[i] == " ":
+            i += 1
+        elif s[i] == "{":
+            seq, i = "", i + 1
+            while s[i] != "}":
+                c, i = one(i)
+                seq += c
+            out.add(seq)
+            i += 1
+        else:
+            c, i = one(i)
+            if i + 1 < len(s) and s[i] == "-":
+                d, i = one(i + 1)
+                out |= {chr(x) for x in range(ord(c), ord(d) + 1)}
+            else:
+                out.add(c)
+    return out
+
+
+def locales(
+    script_names: list[str], script: dict[int, int]
+) -> list[tuple[str, list[int], list[str]]]:
+    """``(locale, code points, whole scripts)`` per vendored locale, sorted by name.
+
+    Code points cover every listed item in NFC and NFD, both cases, plus ASCII."""
+    out = []
+    for path in sorted(CLDR.glob("*.json")):
+        data = json.loads(path.read_text("utf-8"))
+        loc = next(iter(data["main"]))
+        chars = data["main"][loc]["characters"]
+        items = set().union(*(parse_unicode_set(chars[k]) for k in CLDR_SETS if k in chars))
+        items |= set(EXTRA.get(loc, ""))
+        cps = set(range(0x80))
+        for item in items:
+            for form in (item, item.upper(), item.lower()):
+                for norm in ("NFC", "NFD"):
+                    cps |= {ord(c) for c in unicodedata.normalize(norm, form)}
+        whole = sorted({script_names[script.get(cp, 0)] for cp in cps} & set(WHOLE_SCRIPTS))
+        cps = {cp for cp in cps if script_names[script.get(cp, 0)] not in whole}
+        out.append((loc, sorted(cps), whole))
+    return sorted(out)  # by locale name, for binary search (not by file name: zh-Hant < zh.json)
+
+
+def _runs(cps: list[int]) -> list[tuple[int, int]]:
+    out: list[tuple[int, int]] = []
+    for cp in cps:
+        if out and out[-1][1] == cp - 1:
+            out[-1] = (out[-1][0], cp)
+        else:
+            out.append((cp, cp))
+    return out
+
+
 def ranges() -> list[tuple[int, int, int]]:
     out: list[tuple[int, int, int]] = []
     for cp in range(0x110000):
@@ -231,6 +320,8 @@ def _const(name: str) -> str:
 def render() -> str:
     table = ranges()
     script_names, prop_rows = props()
+    names, by_cp = scripts()
+    locale_rows = locales(names, by_cp)
     lines = [
         "// @generated by rust/tools/gen_tables.py. Do not edit.",
         "#![allow(dead_code)]",
@@ -260,6 +351,17 @@ def render() -> str:
         "/// `(base, mark, composite)`, sorted: canonical compositions NFC performs.",
         "pub static COMPOSE: &[(u32, u32, u32)] = &[",
         *(f"    (0x{b:04X}, 0x{m:04X}, 0x{c:04X})," for b, m, c in compositions()),
+        "];",
+        "",
+        "/// `(locale, expected code point ranges, scripts accepted whole)`, sorted by locale:",
+        "/// every character CLDR lists for the language, in NFC and NFD, both cases, plus ASCII.",
+        "pub type Locale = (&'static str, &'static [(u32, u32)], &'static [u8]);",
+        "pub static LOCALES: &[Locale] = &[",
+        *(
+            f'    ("{loc}", &[{", ".join(f"(0x{a:04X}, 0x{b:04X})" for a, b in _runs(cps))}], '
+            f"&[{', '.join(_const(w) for w in whole)}]),"
+            for loc, cps, whole in locale_rows
+        ),
         "];",
         "",
         "/// `(code point, look-alike)`, sorted: UTS#39 intentional + TAXONOMY homoglyphs.",

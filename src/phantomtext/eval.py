@@ -6,6 +6,7 @@ A detector is any callable ``text -> Iterable[Finding]`` (or ``-> Report``)::
     python -m phantomtext.eval --check               # CI: exit 1 if the baseline is stale
     python -m phantomtext.eval --update              # rewrite corpus/baseline.json
     python -m phantomtext.eval --detector pkg.mod:fn
+    python -m phantomtext.eval --languages           # pass languages=[sample.lang]
 
 Matching is span-overlap: a finding *hits* a label when their spans overlap and their families
 match, where the families in :data:`RELATED` count as one (a homoglyph is also a confusable,
@@ -36,6 +37,7 @@ from .corpus import DEFAULT_ROOT, Sample, load
 EVAL_VERSION = 1
 DEFAULT_DETECTOR = "phantomtext:scan"
 DEFAULT_BASELINE = DEFAULT_ROOT / "baseline.json"
+LANGUAGES_BASELINE = DEFAULT_ROOT / "baseline-languages.json"
 
 RELATED = frozenset({"PT.DECEIVE.HOMOGLYPH", "PT.DECEIVE.CONFUSABLE", "PT.DECEIVE.MIXED_SCRIPT"})
 
@@ -139,10 +141,20 @@ def _findings(detector: Detector, text: str) -> list[Finding]:
     return list(out.findings if isinstance(out, Report) else out)
 
 
-def evaluate(detector: Detector, samples: Iterable[Sample], name: str = "<detector>") -> Result:
+def evaluate(
+    detector: Detector,
+    samples: Iterable[Sample],
+    name: str = "<detector>",
+    languages: Callable[[Sample], list[str] | None] | None = None,
+) -> Result:
+    """Score ``detector``; with ``languages``, call it as ``detector(text, languages=...)``."""
     res = Result(name)
     for s in samples:
-        findings = _findings(detector, s.text)
+        if languages is None:
+            findings = _findings(detector, s.text)
+        else:
+            out = detector(s.text, languages=languages(s))  # type: ignore[call-arg]
+            findings = list(out.findings if isinstance(out, Report) else out)
         for lb in s.labels:
             c = res.counts(s.format, lb.family)
             c.labels += 1
@@ -299,6 +311,14 @@ def naive(text: str) -> list[Finding]:
 # --- CLI -----------------------------------------------------------------------
 
 
+def sample_languages() -> Callable[[Sample], list[str] | None]:
+    """``[sample.lang]`` when it names a vendored locale; ``None`` for emoji, code, mixed."""
+    from ._core import locales
+
+    known = set(locales())
+    return lambda s: [s.lang] if s.lang in known else None
+
+
 def load_detector(spec: str) -> Detector:
     module, _, attr = spec.partition(":")
     if not attr:
@@ -313,14 +333,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--detector", default=DEFAULT_DETECTOR, help="module:function")
     parser.add_argument("--manifest", type=Path, default=DEFAULT_ROOT / "manifest.jsonl")
-    parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
+    parser.add_argument("--baseline", type=Path, help=f"default: {DEFAULT_BASELINE}")
+    parser.add_argument(
+        "--languages",
+        action="store_true",
+        help=f"pass each sample's language (default baseline: {LANGUAGES_BASELINE})",
+    )
     parser.add_argument("--json", action="store_true", help="print raw counts as JSON")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="exit 1 unless the baseline matches")
     mode.add_argument("--update", action="store_true", help="rewrite the baseline")
     args = parser.parse_args(argv)
 
-    res = evaluate(load_detector(args.detector), load(args.manifest), args.detector)
+    if args.baseline is None:
+        args.baseline = LANGUAGES_BASELINE if args.languages else DEFAULT_BASELINE
+    name = args.detector + (" --languages" if args.languages else "")
+    langs = sample_languages() if args.languages else None
+    res = evaluate(load_detector(args.detector), load(args.manifest), name, langs)
     current = res.to_dict()
     print(json.dumps(current, indent=2) if args.json else render(res))
 

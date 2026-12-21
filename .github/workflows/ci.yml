@@ -56,6 +56,8 @@ jobs:
         run: uv run --no-sync pytest --cov=phantomtext --cov-report=term-missing
       - name: Eval gate (corpus precision/recall vs corpus/baseline.json)
         run: uv run --no-sync python -m phantomtext.eval --check
+      - name: Eval gate, languages given (vs corpus/baseline-languages.json)
+        run: uv run --no-sync python -m phantomtext.eval --languages --check
 
   types:
     name: Type check (mypy)

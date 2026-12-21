@@ -145,3 +145,31 @@ def test_findings_are_sorted_disjoint_and_in_bounds():
         for f in pt.scan(text).findings:
             assert prev <= f.span.char_start < f.span.char_end <= len(text)
             prev = f.span.char_end
+
+
+# --- languages (V1-PLAN §3b) -------------------------------------------------------------
+
+
+def test_languages_unlock_legitimate_characters():
+    fr = "Prêt ? Le comité se réunit."
+    assert pt.scan(fr).findings  # NBSP is suspicious in general...
+    assert pt.scan(fr, languages=["fr"]).findings == ()  # ...but French typography
+    assert pt.scan(fr, languages=["fr-CA"]).findings == ()  # region falls back
+    assert pt.scan("Donau­dampf", languages=["de"]).findings == ()
+    assert pt.scan("کتاب‌خانه", languages=["en"]).findings  # Persian joiner, not Persian
+
+
+def test_languages_never_excuse_mixed_script_words():
+    for langs in (["en", "it"], ["en", "ru"]):
+        (f,) = pt.scan("pеrché", languages=langs).findings
+        assert (f.span.char_start, f.span.char_end) == (1, 2)
+    assert pt.scan("Привет perché", languages=["en", "ru", "it"]).findings == ()
+
+
+def test_languages_validation():
+    with pytest.raises(ValueError, match="unknown language"):
+        pt.scan("x", languages=["klingon"])
+    with pytest.raises(TypeError, match="list of locale names"):
+        pt.scan("x", languages="fr")  # type: ignore[arg-type]
+    assert pt.scan("pay​load", languages=[]).findings == pt.scan("pay​load").findings
+    assert len(_core.locales()) >= 80
