@@ -1,6 +1,7 @@
 """Grade a detector against the ground-truth corpus (V1-PLAN M1c).
 
-A detector is any callable ``text -> Iterable[Finding]`` (or ``-> Report``)::
+A detector is any callable ``text -> Iterable[Finding]`` (or ``-> Report``). For samples in
+another format it is called as ``detector(source, format="html")``::
 
     python -m phantomtext.eval                       # print the table
     python -m phantomtext.eval --check               # CI: exit 1 if the baseline is stale
@@ -35,7 +36,7 @@ from .core.report import Finding, Provenance, Report, Severity, Span
 from .corpus import DEFAULT_ROOT, Sample, load
 
 EVAL_VERSION = 1
-DEFAULT_DETECTOR = "phantomtext:scan"
+DEFAULT_DETECTOR = "phantomtext.formats:scan_source"
 DEFAULT_BASELINE = DEFAULT_ROOT / "baseline.json"
 LANGUAGES_BASELINE = DEFAULT_ROOT / "baseline-languages.json"
 
@@ -150,11 +151,13 @@ def evaluate(
     """Score ``detector``; with ``languages``, call it as ``detector(text, languages=...)``."""
     res = Result(name)
     for s in samples:
-        if languages is None:
-            findings = _findings(detector, s.text)
-        else:
-            out = detector(s.text, languages=languages(s))  # type: ignore[call-arg]
-            findings = list(out.findings if isinstance(out, Report) else out)
+        kwargs: dict[str, Any] = {}
+        if s.format != "text":
+            kwargs["format"] = s.format
+        if languages is not None:
+            kwargs["languages"] = languages(s)
+        out = detector(s.text, **kwargs)
+        findings = list(out.findings if isinstance(out, Report) else out)
         for lb in s.labels:
             c = res.counts(s.format, lb.family)
             c.labels += 1

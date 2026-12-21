@@ -13,8 +13,8 @@ from phantomtext.corpus import load
 
 ROOT = Path(__file__).resolve().parents[1] / "corpus"
 SAMPLES = load(ROOT / "manifest.jsonl")
-BENIGN = [s for s in SAMPLES if s.kind == "benign"]
-POSITIVE = [s for s in SAMPLES if s.kind == "positive"]
+BENIGN = [s for s in SAMPLES if s.kind == "benign" and s.format == "text"]
+POSITIVE = [s for s in SAMPLES if s.kind == "positive" and s.format == "text"]
 KNOWN = set(pt._core.locales())
 
 

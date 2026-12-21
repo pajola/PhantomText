@@ -2,8 +2,9 @@
 
 Layout (repo ``corpus/``)::
 
-    benign/<lang>.txt   hand-written samples, paragraphs separated by blank lines
-    manifest.jsonl      generated: every benign sample plus every attacked variant
+    benign/<lang>.txt          hand-written samples, paragraphs separated by blank lines
+    benign-html/<lang>-*.html  hand-written web pages
+    manifest.jsonl             generated: every benign sample plus every attacked variant
 
 In both files, invisible characters are written as ``\\uXXXX`` / ``\\UXXXXXXXX``
 escapes so that a reviewer can see every one of them in a diff.
@@ -159,6 +160,20 @@ def read_benign(root: Path = DEFAULT_ROOT) -> list[Sample]:
     return samples
 
 
+def read_benign_html(root: Path = DEFAULT_ROOT) -> list[Sample]:
+    """Every page of ``root/benign-html/*.html``; the language is the file name's first part."""
+    return [
+        Sample(
+            f"benign/html/{p.stem}",
+            "benign",
+            p.stem.split("-")[0],
+            unescape(p.read_text("utf-8")),
+            format="html",
+        )
+        for p in sorted((root / "benign-html").glob("*.html"))
+    ]
+
+
 def load(path: Path = DEFAULT_ROOT / "manifest.jsonl") -> list[Sample]:
     with path.open(encoding="utf-8") as f:
         header = json.loads(f.readline())
@@ -217,7 +232,68 @@ def build(root: Path = DEFAULT_ROOT) -> list[Sample]:
                     params=result.params,
                 )
             )
-    return benign + positives
+    return benign + positives + build_html(root)
+
+
+# The first paragraph of a page whose content is plain text: the one the attacks rewrite.
+_HTML_TARGET = re.compile(r"<p(?:\s[^>]*)?>([^<&]+)</p>")
+
+
+def _entity(c: str) -> str:
+    return f"&#x{ord(c):X};"
+
+
+def _html_positive(technique: str, page: Sample) -> Sample | None:
+    """``technique`` applied to the page's first plain paragraph, spliced back into the HTML.
+
+    Labels are source offsets. Half the pages (by seed) write the hidden characters an attack adds
+    as numeric character references (``&#x200B;``), as attackers do.
+    """
+    m = _HTML_TARGET.search(page.text)
+    if m is None:
+        return None
+    result = _attack(technique, Sample(page.id, "benign", page.lang, m[1]))
+    if result is None:
+        return None
+    if any(c in "<&" for c in result.text):
+        raise ValueError(f"{technique} on {page.id}: attacked text needs HTML escaping")
+    as_entities = _stable(technique, page.id, "entity") & 1 == 1
+    parts: list[str] = [page.text[: m.start(1)]]
+    at = m.start(1)
+    labels: list[Label] = []
+    prev = 0
+    for lb in result.labels:
+        plain = result.text[prev : lb.span.char_start]
+        parts.append(plain)
+        at += len(plain)
+        piece = result.text[lb.span.char_start : lb.span.char_end]
+        if as_entities and lb.family.startswith("PT.INVIS."):
+            piece = "".join(_entity(c) if is_hidden(c) and ord(c) >= 0xA0 else c for c in piece)
+        parts.append(piece)
+        labels.append(Label(lb.family, Span(at, at + len(piece))))
+        at += len(piece)
+        prev = lb.span.char_end
+    parts.append(result.text[prev:])
+    parts.append(page.text[m.end(1) :])
+    return Sample(
+        id=f"positive/{technique}/html/{page.id.removeprefix('benign/html/')}",
+        kind="positive",
+        lang=page.lang,
+        text="".join(parts),
+        labels=tuple(labels),
+        format="html",
+        source_id=page.id,
+        technique=technique,
+        params={**result.params, "encoding": "entity" if as_entities else "raw"},
+    )
+
+
+def build_html(root: Path = DEFAULT_ROOT) -> list[Sample]:
+    pages = read_benign_html(root)
+    positives = [
+        p for technique in TECHNIQUES for page in pages if (p := _html_positive(technique, page))
+    ]
+    return pages + positives
 
 
 def dumps(samples: Iterable[Sample]) -> str:

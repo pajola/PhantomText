@@ -4,7 +4,8 @@
 >>> pt.scan("hello\u202eworld").findings[0].id
 'PT.INVIS.BIDI_CONTROL'
 
-File scanning (``scan_file``, ``scan_paths``, ``sanitize_file``) lands in M3 (V1-PLAN).
+``scan_file`` reads plain text and HTML; DOCX, PDF, ``scan_paths`` and ``sanitize_file`` follow
+in M3 (V1-PLAN).
 The 0.1 classes live in :mod:`phantomtext.legacy` until 1.1.
 """
 
@@ -17,6 +18,7 @@ from typing import Any
 
 from ._scan import sanitize, scan
 from .core.report import Finding, Report, Severity
+from .formats import scan_file
 from .policy import Policy
 
 try:
@@ -27,7 +29,7 @@ except PackageNotFoundError:  # package is not installed (e.g. running from sour
 __author__ = "Luca Pajola"
 __email__ = "lucapajola94@gmail.com"
 
-__all__ = ["Finding", "Policy", "Report", "Severity", "sanitize", "scan"]
+__all__ = ["Finding", "Policy", "Report", "Severity", "sanitize", "scan", "scan_file"]
 
 _LEGACY_NAMES = {"ContentInjector", "ContentObfuscator", "FileScanner", "FileSanitizer"}
 
