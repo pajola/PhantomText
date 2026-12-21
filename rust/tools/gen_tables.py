@@ -5,6 +5,7 @@
 - ``COMPOSE``: canonical pairs (base, mark) -> composite, to tell accents from Zalgo.
 - ``CONFUSABLE``: UTS#39 intentional confusable pairs plus TAXONOMY's homoglyph pairs, both ways.
 - ``LOCALES``: per language, the characters CLDR expects in its text (V1-PLAN §3b).
+- ``STYLED_BASE``: styled and fullwidth letters/digits -> the plain one NFKC gives (for sanitize).
 
 General category, decompositions and NFC come from this interpreter's ``unicodedata``, pinned to
 :data:`UNICODE_VERSION`. Script and emoji properties come from the vendored files in
@@ -313,6 +314,18 @@ def _ascii(rows: list[tuple[int, int, int, int]], cp: int) -> tuple[int, int]:
     return next(((sc, fl) for lo, hi, sc, fl in rows if lo <= cp <= hi), (0, 0))
 
 
+def styled_base() -> list[tuple[int, int]]:
+    out = []
+    for lo, hi, cls in ranges():
+        if cls not in (C["STYLED"], C["FULLWIDTH_ALNUM"]):
+            continue
+        for cp in range(lo, hi + 1):
+            base = unicodedata.normalize("NFKC", chr(cp))
+            if len(base) == 1 and base != chr(cp):
+                out.append((cp, ord(base)))
+    return out
+
+
 def _const(name: str) -> str:
     return "SC_" + name.upper()
 
@@ -362,6 +375,11 @@ def render() -> str:
             f"&[{', '.join(_const(w) for w in whole)}]),"
             for loc, cps, whole in locale_rows
         ),
+        "];",
+        "",
+        "/// `(styled, plain)`, sorted: what NFKC makes of each styled or fullwidth letter/digit.",
+        "pub static STYLED_BASE: &[(u32, u32)] = &[",
+        *(f"    (0x{a:04X}, 0x{b:04X})," for a, b in styled_base()),
         "];",
         "",
         "/// `(code point, look-alike)`, sorted: UTS#39 intentional + TAXONOMY homoglyphs.",

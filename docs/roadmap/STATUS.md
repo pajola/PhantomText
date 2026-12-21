@@ -4,7 +4,7 @@ What PhantomText can actually do. Update whenever a capability lands. Plan: `V1-
 
 **Legend:** ✅ implemented & tested · 🟡 partial · ☐ planned · ⊘ superseded
 
-_Last updated: 2026-12-21 (M2 leftovers)._
+_Last updated: 2026-12-21 (M2d)._
 
 The 0.1 API (`ContentObfuscator`, `ContentInjector`, `FileScanner`, `FileSanitizer`) still works from
 `phantomtext.legacy` with a DeprecationWarning; it is removed in 1.1 (ADR-015). It is not tracked below.
@@ -22,7 +22,7 @@ The 0.1 API (`ContentObfuscator`, `ContentInjector`, `FileScanner`, `FileSanitiz
 | `PT.DECEIVE.*`: zalgo, styled, homoglyph, confusable, mixed script | ✅ | kernel stage 3–4 (M2b) |
 | Payload decoding (severity booster, quoted in the message), bidi balance | ✅ | `rust/src/payload.rs`, `scan.rs` (M2) |
 | Language acceptance (`languages=`), 83 CLDR locales | ✅ | kernel + `rust/data/cldr/` (M2c) |
-| `Policy`, `sanitize` | ☐ | M2d |
+| `Policy` (overrides, allowlist, `languages`, TOML discovery) and `sanitize` | ✅ | `policy.py`, `_scan.py`, kernel replacements (M2d, ADR-016) |
 | CLI `phantomtext scan\|sanitize\|eval\|attack` | ☐ | M4 (`python -m phantomtext.eval` exists now) |
 | HTML / DOCX / PDF loaders + document-level generators | ☐ | M3 |
 | Docs site | ☐ | M5 |
@@ -37,8 +37,8 @@ Two gates, both in CI:
 
 | | P | R | positives | benign flagged |
 |---|---|---|---|---|
-| `corpus/baseline.json` (no languages) | 96.3% | 99.1% | 600/600 | 6/60 (de soft hyphens, fr NBSP) |
-| `corpus/baseline-languages.json` (`languages=[sample.lang]`) | 99.4% | 97.4% | 598/600 | **0/60** |
+| `corpus/baseline.json` (no languages) | 96.6% | 99.1% | 600/600 | 6/60 (de soft hyphens, fr NBSP) |
+| `corpus/baseline-languages.json` (`languages=[sample.lang]`) | 99.6% | 97.4% | 598/600 | **0/60** |
 
-With languages, SOFT_HYPHEN recall is 88.8%: a soft hyphen inside a German word is legitimate, so an
-attacker's one there looks the same. ZERO_WIDTH is 93.6% in both modes (joiners inside Arabic/Indic words).
+`sanitize` restores the exact source for 100% of format/private-use/styled/tag/selector attacks, ≥ 90% of
+homoglyph/soft-hyphen/whitespace/stego, and reveals (doesn't delete) concealed and annotated text.

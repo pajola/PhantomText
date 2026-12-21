@@ -236,7 +236,7 @@ Five milestones. One PR per bullet. Each milestone ends with green CI and a tag.
 - **M2a** Stages 1–2 (§3a): ASCII fast path and a generated per-code-point table for every `PT.INVIS.*` family, in Rust. `pt.scan(text) -> Report`; becomes eval's default detector.
 - **M2b** Stage 3 sequence guards (emoji ZWJ/VS/tag sequences, Indic/Arabic joiners, Thai ZWSP, RTL marks, CJK spacing) and the `PT.DECEIVE.*` families (stages 3–4). Payload decoding and bidi balance follow in a later M2 PR.
 - **M2c** Language acceptance (§3b), CLDR exemplars vendored; `languages=` on `scan`.
-- **M2d** Policy: `strict`/`balanced`/`permissive`, per-family severity overrides, script allowlists, `pyproject`/`.phantomtext.toml` discovery (Type-1 gate: the config format). Char-level sanitizer driven by the same policy. Hypothesis properties: sanitize is idempotent, sanitize(benign) == benign, scan(sanitize(x)) is clean.
+- **M2d** Policy (ADR-016): no presets — every family is reported; per-family severity or `off`, a `U+` character allowlist, `languages`; `[tool.phantomtext]` / `.phantomtext.toml`, read by the CLI and `Policy.discover`, never implicitly by `scan`. Char-level sanitizer driven by the same policy: remove hidden characters, restore look-alikes. Seeded property tests: sanitize is idempotent, sanitize(benign) == benign, scan(sanitize(x)) is clean.
 
 **M3 — Formats** (`0.4.0`)
 - Loader protocol with offset → (page | node | part, run) provenance.
@@ -244,7 +244,7 @@ Five milestones. One PR per bullet. Each milestone ends with green CI and a tag.
 - Benchmarks, then the Rust-vs-lxml decision for DOCX/HTML, recorded as one ADR.
 
 **M4 — Surfaces** (`1.0.0rc1`)
-- CLI: `phantomtext scan|sanitize|eval|attack`, `--profile`, `--format text|json|sarif`, `--fail-on <severity>`, exit codes for CI, a renderer that makes invisible characters visible.
+- CLI: `phantomtext scan|sanitize|eval|attack`, `--config`, `--format text|json|sarif`, `--fail-on <severity>`, exit codes for CI, a renderer that makes invisible characters visible.
 - `scan_paths(…, jobs=N)` streaming iterator; pre-commit hook; GitHub Action.
 - Attack parity: inject/obfuscate for every P0 family (doubles as the corpus generator).
 
@@ -257,7 +257,7 @@ Five milestones. One PR per bullet. Each milestone ends with green CI and a tag.
 ```python
 import phantomtext as pt
 
-pt.scan(text, policy="balanced", languages=["en", "it"]) -> Report
+pt.scan(text, policy=pt.Policy(...), languages=["en", "it"]) -> Report
 pt.scan_file(path, policy=...) -> Report
 pt.scan_paths(paths, jobs=8) -> Iterator[Report]
 pt.sanitize(text, policy=...) -> str

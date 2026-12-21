@@ -248,11 +248,11 @@ def render(res: Result) -> str:
 
 # --- reference detector --------------------------------------------------------
 
-_ZERO_WIDTH = frozenset("​‌‍⁠﻿")
+_ZERO_WIDTH = frozenset("\u200b\u200c\u200d\u2060\ufeff")
 _BIDI = frozenset(
     chr(c) for c in (*range(0x202A, 0x202F), *range(0x2066, 0x206A), 0x200E, 0x200F, 0x061C)
 )
-_INTERLINEAR = frozenset("  ￹￺￻")
+_INTERLINEAR = frozenset("\u2028\u2029\ufff9\ufffa\ufffb")
 
 
 def _naive_family(c: str) -> str | None:
@@ -269,9 +269,9 @@ def _naive_family(c: str) -> str | None:
         return "PT.INVIS.BIDI_CONTROL"
     if c in _INTERLINEAR:
         return "PT.INVIS.INTERLINEAR_SEPARATOR"
-    if c == "­":
+    if c == "\u00ad":
         return "PT.INVIS.SOFT_HYPHEN"
-    if (cat == "Zs" and c != " ") or c == "᠎":
+    if (cat == "Zs" and c != " ") or c == "\u180e":
         return "PT.INVIS.WHITESPACE"
     if cat == "Cc":
         return "PT.INVIS.CONTROL_CHAR"

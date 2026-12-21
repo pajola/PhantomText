@@ -148,7 +148,7 @@
       "PT.INVIS.SOFT_HYPHEN": {
         "labels": 907,
         "found": 805,
-        "findings": 810,
+        "findings": 805,
         "correct": 805
       },
       "PT.INVIS.TAG_CHARS": {
@@ -160,7 +160,7 @@
       "PT.INVIS.VARIATION_SELECTOR": {
         "labels": 41,
         "found": 41,
-        "findings": 43,
+        "findings": 41,
         "correct": 41
       },
       "PT.INVIS.WHITESPACE": {
@@ -172,7 +172,7 @@
       "PT.INVIS.ZERO_WIDTH": {
         "labels": 943,
         "found": 883,
-        "findings": 902,
+        "findings": 892,
         "correct": 881
       }
     }

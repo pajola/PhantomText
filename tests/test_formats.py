@@ -27,7 +27,7 @@ def test_load_text_unsupported_format(tmp_path):
 
 def test_txt_handler_unicode_roundtrip(tmp_path):
     handler = TXTHandler()
-    content = "héllo​world"  # accented + zero-width space preserved
+    content = "héllo\u200bworld"  # accented + zero-width space preserved
     p = tmp_path / "sample.txt"
     handler.write_txt(str(p), content)
     assert handler.read_txt(str(p)) == content

@@ -119,10 +119,10 @@ def test_report_json_escapes_non_ascii():
     # Deliberate: a report format for invisible/deceiving characters should
     # make every non-ASCII codepoint a visible \uXXXX escape, not pass it
     # through raw where it would once again be invisible in the report itself.
-    f = _finding(message="hidden ZWSP: ​ here")
+    f = _finding(message="hidden ZWSP: \u200b here")
     report = Report(findings=(f,))
     raw = report.to_json()
-    assert "​" not in raw
+    assert "\u200b" not in raw
     assert "\\u200b" in raw
 
 

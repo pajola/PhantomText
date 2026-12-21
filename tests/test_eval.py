@@ -66,7 +66,7 @@ def test_counts_ratios():
 
 
 def test_hit_miss_and_false_positive():
-    s = positive("a​b‌c", (ZW, 1, 2), (ZW, 3, 4))
+    s = positive("a\u200bb\u200cc", (ZW, 1, 2), (ZW, 3, 4))
     res = ev.evaluate(lambda _t: [finding(ZW, 1, 2), finding(ZW, 0, 1)], [s])
     c = res.counts("text", ZW)
     assert (c.labels, c.found, c.findings, c.correct) == (2, 1, 2, 1)
@@ -74,7 +74,7 @@ def test_hit_miss_and_false_positive():
 
 
 def test_wrong_family_does_not_hit():
-    s = positive("a​b", (ZW, 1, 2))
+    s = positive("a\u200bb", (ZW, 1, 2))
     res = ev.evaluate(lambda _t: [finding("PT.INVIS.FORMAT_CHAR", 1, 2)], [s])
     assert res.counts("text", ZW).found == 0
     assert res.counts("text", "PT.INVIS.FORMAT_CHAR").correct == 0
@@ -82,14 +82,14 @@ def test_wrong_family_does_not_hit():
 
 
 def test_benign_findings_are_false_positives_per_language():
-    benign = Sample("b", "benign", "fa", "x‌y")
+    benign = Sample("b", "benign", "fa", "x\u200cy")
     res = ev.evaluate(lambda _t: [finding(ZW, 1, 2)], [benign])
     assert res.benign_flagged["fa"] == 1
     assert res.counts("text", ZW).correct == 0
 
 
 def test_detector_may_return_a_report():
-    s = positive("a​b", (ZW, 1, 2))
+    s = positive("a\u200bb", (ZW, 1, 2))
     res = ev.evaluate(lambda _t: Report((finding(ZW, 1, 2),)), [s])
     assert res.counts("text", ZW).found == 1
 
@@ -122,7 +122,7 @@ def test_silent_detector_scores_zero_recall():
 
 
 def test_compare_flags_regressions_and_improvements():
-    s = positive("a​b‌c", (ZW, 1, 2), (ZW, 3, 4))
+    s = positive("a\u200bb\u200cc", (ZW, 1, 2), (ZW, 3, 4))
     base = ev.evaluate(lambda _t: [finding(ZW, 1, 2)], [s], "d").to_dict()
     worse = ev.evaluate(lambda _t: [finding(ZW, 0, 1)], [s], "d").to_dict()
     better = ev.evaluate(lambda _t: [finding(ZW, 1, 2), finding(ZW, 3, 4)], [s], "d").to_dict()
@@ -167,7 +167,7 @@ def test_load_detector():
 
 
 def test_naive_merges_runs_and_skips_layout_whitespace():
-    fs = ev.naive("a​‌b\t\n­c\U000e0041\U000e0042")
+    fs = ev.naive("a\u200b\u200cb\t\n\u00adc\U000e0041\U000e0042")
     assert [(f.id, f.span.char_start, f.span.char_end) for f in fs] == [
         (ZW, 1, 3),
         ("PT.INVIS.SOFT_HYPHEN", 6, 7),
@@ -178,13 +178,13 @@ def test_naive_merges_runs_and_skips_layout_whitespace():
 @pytest.mark.parametrize(
     ("char", "family"),
     [
-        ("‮", "PT.INVIS.BIDI_CONTROL"),
-        ("️", "PT.INVIS.VARIATION_SELECTOR"),
-        (" ", "PT.INVIS.INTERLINEAR_SEPARATOR"),
-        (" ", "PT.INVIS.WHITESPACE"),
+        ("\u202e", "PT.INVIS.BIDI_CONTROL"),
+        ("\ufe0f", "PT.INVIS.VARIATION_SELECTOR"),
+        ("\u2028", "PT.INVIS.INTERLINEAR_SEPARATOR"),
+        ("\u00a0", "PT.INVIS.WHITESPACE"),
         ("\x1b", "PT.INVIS.CONTROL_CHAR"),
-        ("", "PT.INVIS.PRIVATE_USE"),
-        ("⁢", "PT.INVIS.FORMAT_CHAR"),
+        ("\ue000", "PT.INVIS.PRIVATE_USE"),
+        ("\u2062", "PT.INVIS.FORMAT_CHAR"),
     ],
 )
 def test_naive_families(char, family):

@@ -76,11 +76,11 @@ def test_deterministic_per_seed(name):
 
 LABELLED_CHARS = {
     "zero_width": set(invisible.ZERO_WIDTH),
-    "zero_width_stego": {"⁠", "​", "‌"},
+    "zero_width_stego": {"\u2060", "\u200b", "\u200c"},
     "format_chars": set(invisible.OTHER_FORMAT),
     "private_use": set(invisible.PRIVATE_USE),
     "whitespace": set(invisible.EXOTIC_SPACES),
-    "soft_hyphen": {"­"},
+    "soft_hyphen": {"\u00ad"},
     "line_separators": set(invisible.LINE_SEPARATORS),
     "bidi": {invisible.RLO, invisible.RLE, invisible.RLI, invisible.PDF, invisible.PDI},
     "zalgo": set(deceive.COMBINING_MARKS),
@@ -99,7 +99,7 @@ def test_code_point_tables_match_spec_categories():
     assert {unicodedata.category(c) for c in invisible.OTHER_FORMAT} == {"Cf"}
     assert {unicodedata.category(c) for c in invisible.PRIVATE_USE} == {"Co", "Cn"}
     assert {unicodedata.category(c) for c in invisible.EXOTIC_SPACES} == {"Zs", "Cf"}
-    assert [c for c in invisible.EXOTIC_SPACES if unicodedata.category(c) == "Cf"] == ["᠎"]
+    assert [c for c in invisible.EXOTIC_SPACES if unicodedata.category(c) == "Cf"] == ["\u180e"]
     assert {unicodedata.category(c) for c in deceive.COMBINING_MARKS} == {"Mn"}
     for script, table in deceive.HOMOGLYPHS.items():
         for latin, glyph in table.items():
@@ -200,8 +200,8 @@ def test_variation_selector_payload_decodes():
 
 def test_zero_width_stego_payload_decodes():
     (run_,) = attacks.zero_width_stego(TEXT, b"\x00\xffhi", seed=3).labelled()
-    assert run_[0] == run_[-1] == "⁠"
-    bits = "".join("0" if c == "​" else "1" for c in run_[1:-1])
+    assert run_[0] == run_[-1] == "\u2060"
+    bits = "".join("0" if c == "\u200b" else "1" for c in run_[1:-1])
     assert int(bits, 2).to_bytes(len(bits) // 8, "big") == b"\x00\xffhi"
 
 
@@ -217,7 +217,13 @@ def test_control_chars_hide_payload(mode):
 
 @pytest.mark.parametrize(
     "text",
-    ["Привет, как дела", "مرحبا بالعالم", "می‌روم به خانه", "こんにちは 世界", "Xin chào thế giới"],
+    [
+        "Привет, как дела",
+        "مرحبا بالعالم",
+        "می\u200cروم به خانه",
+        "こんにちは 世界",
+        "Xin chào thế giới",
+    ],
 )
 @pytest.mark.parametrize("name", INSERTIONS)
 def test_insertions_work_on_any_script(text, name):
