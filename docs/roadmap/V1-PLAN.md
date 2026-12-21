@@ -1,6 +1,6 @@
 # PhantomText 1.0 — Plan
 
-Status: **draft, awaiting sign-off** · 2026-12-21
+Status: **accepted** (ADR-015) · 2026-12-21
 
 **1.0 in one line:** a fast scanner that finds invisible and deceiving content in text, HTML, DOCX and PDF,
 gives each finding an exact location, and sanitizes it under a policy you configure.
@@ -290,7 +290,7 @@ Retire `STATUS.md` (replaced by the generated matrix) and `HANDOFF.md`, and fold
 
 ---
 
-## 8. Decisions needed (Type-1)
+## 8. Decisions (Type-1) — approved 2026-12-21, ADR-015
 
 1. **Rust core via PyO3** (not Go, not pure Python).
 2. **Python ≥ 3.11** and the **`pypdfium2`** PDF backend (replacing PyPDF2 + reportlab at runtime).
