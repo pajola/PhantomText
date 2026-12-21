@@ -4,7 +4,8 @@
 >>> pt.scan("hello\u202eworld").findings[0].id
 'PT.INVIS.BIDI_CONTROL'
 
-``scan_file`` reads text, Markdown, HTML, DOCX and PDF; ``sanitize_file`` rewrites all but PDF.
+``scan_file`` and ``scan_paths`` read text, Markdown, HTML, DOCX and PDF; ``sanitize_file``
+rewrites all but PDF. The ``phantomtext`` command wraps them (``phantomtext --help``).
 The 0.1 classes live in :mod:`phantomtext.legacy` until 1.1.
 """
 
@@ -17,7 +18,7 @@ from typing import Any
 
 from ._scan import sanitize, scan
 from .core.report import Finding, Report, Severity
-from .formats import sanitize_file, scan_file
+from .formats import sanitize_file, scan_file, scan_paths
 from .policy import Policy
 
 try:
@@ -30,6 +31,7 @@ __email__ = "lucapajola94@gmail.com"
 
 __all__ = [
     "Finding", "Policy", "Report", "Severity", "sanitize", "sanitize_file", "scan", "scan_file",
+    "scan_paths",
 ]  # fmt: skip
 
 _LEGACY_NAMES = {"ContentInjector", "ContentObfuscator", "FileScanner", "FileSanitizer"}

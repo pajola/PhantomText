@@ -10,25 +10,22 @@ is right — correct this file first, say so, then continue.
 
 ## Current position *(verified 2026-12-21)*
 - **Plan:** `V1-PLAN.md`, milestones M0–M5 (ADR-015). Seasons/arcs in `ROADMAP.md` are superseded.
-- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2 complete (#19–#23). M3a–d (#24–#27) merged; M3e (`sanitize_file`) on `m3/sanitize`, PR open. M3 done with it except `scan_paths`.
+- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2 (#19–#23) and M3 (#24–#28) complete. M4 (ADR-017: `Report.source`, `scan_paths`, CLI) on `m4/gate`, PR open.
 - **Next release target:** 0.3.0 (end of M2). 0.2.0a2 was skipped by choice.
-- **Review queue:** 1 (M3e) — at cap.
+- **Review queue:** 1 (M4) — at cap.
 
 ## >>> START HERE (next session)
 1. Step 0 verification (`CLAUDE.md`). Rust is needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
-2. If the M3e PR is still open, don't start M4 code (review cap). Make the review cheap instead.
-3. **Open Type-1 question (ask before M4): `scan_paths`.** ADR-015 fixed
-   `scan_paths(paths, jobs=8) -> Iterator[Report]`, but a `Report` doesn't say which file it is for.
-   Options: (a) yield `(path, Report)` pairs (changes the approved return type); (b) add an optional
-   `source` field to `Report` (an ADR-014 schema addition, additive); (c) keep `Iterator[Report]` in input
-   order and document zipping. Recommendation: (b), since the CLI's JSON/SARIF output needs the path
-   in the report anyway. Present with M4's CLI questions (≤4 total).
-4. Then **M4 — CLI**: `phantomtext scan|sanitize|eval|attack`, `--format text|json|sarif`,
-   `--fail-on <severity>`, `--config`, exit codes, a renderer that shows invisible characters.
+2. If the M4 PR is still open, don't start M5 code (review cap). Make the review cheap instead.
+3. Otherwise **M5 — docs and 1.0** (V1-PLAN §7): the mkdocs site (quickstart, concepts, the detection
+   matrix generated from the registry with live P/R from the eval baseline, policy & config, CLI, API
+   reference), a full README rewrite (the 0.1 sections go), `CHANGELOG`, then the release checklist:
+   version 1.0.0rc1, wheels from CI, `legacy` still importable with its warning. Versioning/release
+   policy is Type-1 (CLAUDE.md) — bring it as a gate before tagging.
 
 ## Git state *(verified 2026-12-21)*
-- `main` @ `0975110` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–d (#19–#23), M3a–d (#24–#27).
-- Suite: 1666 passed, 6 skipped on Python 3.12 (the table tests run on 3.14 only); 40 Rust tests; ruff, mypy, clippy clean.
+- `main` @ `b897e90` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–d (#19–#23), M3a–e (#24–#28).
+- Suite: 1687 passed, 6 skipped on Python 3.12 (the table tests run on 3.14 only); 40 Rust tests; ruff, mypy, clippy clean.
 
 ## Done
 - 2026-08-03 — ARC-001 (governance) + ARC-002 (src layout / hygiene). *(#1, #3)*
@@ -63,13 +60,14 @@ is right — correct this file first, say so, then continue.
 - **2026-12-21 — M3b (#25).** HTML document-level families + generators; legit hidden UI reported Low.
 - **2026-12-21 — M3c (#26).** DOCX: hidden runs, tiny fonts, camouflage, comments/deletions/properties.
 - **2026-12-21 — M3d (#27).** PDF via pypdfium2; OCR layers over images reported Low.
+- **2026-12-21 — M3e (#28).** `sanitize_file` for text, Markdown, HTML, DOCX. M3 done.
 
 ## Next steps
-1. M3e review + merge → M3 done (but `scan_paths`).
-2. M4 gate: `scan_paths` shape + CLI questions (≤4), then M4.
+1. M4 review + merge.
+2. M5 — docs site, README, changelog; the release-policy gate; 1.0.0rc1.
 
 ## Open questions / awaiting maintainer
-- M3e PR review; the `scan_paths` Type-1 question (see START HERE).
+- M4 PR review. Nothing else is blocked on the maintainer.
 
 ## Post-mortem: why the project stalled 2026-08-05 → 2026-09-10
 Recorded here so a future session does not recreate the conditions.

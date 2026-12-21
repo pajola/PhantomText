@@ -8,6 +8,29 @@
 
 Official experiment repo of our paper "The Hidden Threat in Plain Text: Attacking RAG Data Loaders" presented at ACM AISec 2025 (CCS workshop).
 
+## Quick start (0.2 alpha)
+
+PhantomText finds invisible and deceiving content — zero-width and bidi characters, smuggled tags,
+homoglyphs, hidden HTML/DOCX/PDF text — and can remove it.
+
+```bash
+phantomtext scan docs/                       # text, Markdown, HTML, DOCX, PDF; exit 1 on any finding
+phantomtext scan --languages fr,en --fail-on medium --format sarif .
+phantomtext sanitize page.html -o clean.html # or --in-place
+```
+
+```python
+import phantomtext as pt
+
+pt.scan("pay\u200bload").findings             # (Finding(id='PT.INVIS.ZERO_WIDTH', ...),)
+pt.scan_file("report.pdf", languages=["en"])
+pt.sanitize("p\u0430ypal")                    # 'paypal'
+```
+
+Configure with `[tool.phantomtext]` in `pyproject.toml` or a `.phantomtext.toml`
+([ADR-016](docs/decisions/ADR-016-policy-and-sanitize.md)). The full README arrives with 1.0; the
+sections below describe the 0.1 API.
+
 PhantomText is a Python library designed for handling content injection, content obfuscation, file scanning, and file sanitization across various document formats. This toolkit provides a comprehensive set of tools to manage and secure document content effectively.
 
 ## Features
