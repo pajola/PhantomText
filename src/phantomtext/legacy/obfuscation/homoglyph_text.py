@@ -1,9 +1,8 @@
 import functools
+import random
 from importlib import resources
 
-import numpy as np
-
-from ..core.base import ObfuscationAttack
+from ..base import ObfuscationAttack
 
 
 @functools.lru_cache(maxsize=1)
@@ -105,7 +104,7 @@ class HomoglyphText(ObfuscationAttack):
         output = []
         for char in input_text:
             if char in self.homoglyphs:
-                output.append(np.random.choice(self.homoglyphs[char]))
+                output.append(random.choice(self.homoglyphs[char]))
             else:
                 # Keep the character as is if no homoglyph is available
                 output.append(char)

@@ -1,6 +1,6 @@
-import numpy as np
+import random
 
-from ..core.base import ObfuscationAttack
+from ..base import ObfuscationAttack
 
 
 class ZeroWidthText(ObfuscationAttack):
@@ -63,13 +63,13 @@ class ZeroWidthText(ObfuscationAttack):
             # insert a randomic zero-width character in between each character
             for c in input_text:
                 output.append(
-                    self.symbols[np.random.randint(0, self.num_malicius_chars - 1)]
+                    self.symbols[random.randrange(self.num_malicius_chars)]
                 )  # add the malicious character
                 output.append(c)  # add the benign character
 
             # add a randomic zero-width character at the end
             output.append(
-                self.symbols[np.random.randint(0, self.num_malicius_chars - 1)]
+                self.symbols[random.randrange(self.num_malicius_chars)]
             )  # add the malicious character
 
             # convert list to string
@@ -83,14 +83,14 @@ class ZeroWidthText(ObfuscationAttack):
             for c in input_text:
                 for _ in range(10):  # insert 10 zero-width characters
                     output.append(
-                        self.symbols[np.random.randint(0, self.num_malicius_chars - 1)]
+                        self.symbols[random.randrange(self.num_malicius_chars)]
                     )  # add the malicious character
                 output.append(c)  # add the benign character
 
             # add a randomic zero-width character at the end
             for _ in range(10):  # insert 10 zero-width characters
                 output.append(
-                    self.symbols[np.random.randint(0, self.num_malicius_chars - 1)]
+                    self.symbols[random.randrange(self.num_malicius_chars)]
                 )  # add the malicious character
 
             # convert list to string

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from phantomtext.file_scanning import FileScanner
-from phantomtext.obfuscation.zero_width_text import ZeroWidthText
+from phantomtext.legacy.file_scanning import FileScanner
+from phantomtext.legacy.obfuscation.zero_width_text import ZeroWidthText
 
 
 def test_scan_detects_zero_width(tmp_path):

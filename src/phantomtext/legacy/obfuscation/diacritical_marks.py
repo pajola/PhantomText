@@ -1,6 +1,6 @@
-import numpy as np
+import random
 
-from ..core.base import ObfuscationAttack
+from ..base import ObfuscationAttack
 
 
 class DiacriticalMarks(ObfuscationAttack):
@@ -68,9 +68,9 @@ class DiacriticalMarks(ObfuscationAttack):
             for word in words:
                 if len(word) > 2:
                     diacritical = self.diacritical_marks[
-                        np.random.randint(0, self.num_diacritical_marks)
+                        random.randrange(self.num_diacritical_marks)
                     ]
-                    insert_position = np.random.randint(1, len(word) - 1)
+                    insert_position = random.randrange(1, len(word) - 1)
                     obfuscated_word = word[:insert_position] + diacritical + word[insert_position:]
                     output.append(obfuscated_word)
                 else:
@@ -85,10 +85,8 @@ class DiacriticalMarks(ObfuscationAttack):
 
             for word in words:
                 obfuscated_word = word
-                diacritical = self.diacritical_marks[
-                    np.random.randint(0, self.num_diacritical_marks)
-                ]
-                insert_position = np.random.randint(1, len(word) - 1)
+                diacritical = self.diacritical_marks[random.randrange(self.num_diacritical_marks)]
+                insert_position = random.randrange(1, len(word) - 1)
                 obfuscated_word = (
                     word[:insert_position] + "".join([diacritical] * 10) + word[insert_position:]
                 )

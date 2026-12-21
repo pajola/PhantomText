@@ -7,7 +7,7 @@ from docx.shared import RGBColor
 from PyPDF2 import PdfReader, PdfWriter
 from reportlab.pdfgen import canvas
 
-from ..core.base import InjectionAttack
+from ..base import InjectionAttack
 
 
 class TransparentInjection(InjectionAttack):

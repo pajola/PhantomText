@@ -42,7 +42,7 @@ _FAMILY_ID_PATTERN = re.compile(r"^PT\.[A-Z]+\.[A-Z_]+$")
 SourceKind = Literal["string", "html", "docx", "pdf"]
 
 
-class Severity(str, Enum):
+class Severity(str, Enum):  # noqa: UP042  (StrEnum changes str(); revisit with the M2 kernel)
     """Impact if a :class:`Finding` is a true positive.
 
     Values match ``docs/spec/TAXONOMY.md``'s severity column verbatim (the

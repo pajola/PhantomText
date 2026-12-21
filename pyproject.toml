@@ -1,13 +1,13 @@
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
 
 [project]
 name = "phantomtext"
-version = "0.2.0.dev0"
-description = "A toolkit for content injection, obfuscation, scanning, and sanitization of plain text and PDF/DOCX/HTML documents."
+version = "0.2.0a1"
+description = "Find invisible and deceiving content in text, HTML, DOCX and PDF."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [
@@ -22,28 +22,26 @@ classifiers = [
     "Topic :: Text Processing",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Rust",
     "Operating System :: OS Independent",
 ]
 
-# Runtime dependencies. NOTE: `numpy` is kept only until ARC-105 replaces its
-# trivial RNG use with stdlib `random`. (requests was removed in ARC-102, which
-# vendored the homoglyph data offline.)
-dependencies = [
+# No runtime dependencies: the scanner core is the Rust kernel (ADR-015).
+dependencies = []
+
+[project.optional-dependencies]
+# The 0.1 API (phantomtext.legacy), removed in 1.1.
+legacy = [
     "PyPDF2>=3.0",
     "python-docx>=1.1",
     "beautifulsoup4>=4.11",
     "lxml>=4.9",
     "reportlab>=4.0",
-    "tqdm>=4.62",
-    "numpy>=1.23",
 ]
-
-[project.optional-dependencies]
 dev = [
     "pytest>=7.4",
     "pytest-cov>=4.1",
@@ -57,12 +55,15 @@ Homepage = "https://github.com/pajola/PhantomText"
 "Bug Reports" = "https://github.com/pajola/PhantomText/issues"
 Source = "https://github.com/pajola/PhantomText"
 
-[tool.hatch.build.targets.wheel]
-packages = ["src/phantomtext"]
+[tool.maturin]
+manifest-path = "rust/Cargo.toml"
+module-name = "phantomtext._core"
+python-source = "src"
+features = ["python", "pyo3/extension-module"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py39"
+target-version = "py311"
 src = ["src", "tests"]
 # Ruff owns Python source, not prose. Don't reformat code blocks inside Markdown
 # docs (e.g. README examples, some of which target the pre-0.2 API being redesigned).
@@ -70,31 +71,25 @@ extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "UP", "B", "C4"]
-# E501 (line-too-long) is deferred: the remaining long lines are in legacy
-# modules that get reflowed during their Season-1 rewrites. Re-enable then.
-ignore = ["E501"]
-
 [tool.ruff.lint.per-file-ignores]
+# The 0.1 code is frozen until its removal in 1.1; it is not reflowed.
+"src/phantomtext/legacy/**" = ["E501"]
 "tests/**" = ["B", "E501", "F401"]
 
 [tool.mypy]
-# Type-check target is 3.10 (the lowest recent mypy accepts). Runtime support
-# for 3.9 is still verified by the build/test CI matrix. Tightened in Season 1.
-python_version = "3.10"
+python_version = "3.11"
 files = ["src/phantomtext"]
 ignore_missing_imports = true
 disallow_untyped_defs = false
 warn_unused_ignores = true
 
-# numpy is a temporary dependency (removed in ARC-105). Don't analyze it or its
-# stubs — recent numpy stubs use `type X = ...` syntax mypy rejects below 3.12,
-# which otherwise breaks the type-check job depending on the runner's Python.
+# The 0.1 code is untyped and frozen until its removal in 1.1.
 [[tool.mypy.overrides]]
-module = ["numpy", "numpy.*"]
-follow_imports = "skip"
-follow_imports_for_stubs = true
+module = ["phantomtext.legacy", "phantomtext.legacy.*"]
+ignore_errors = true
 
 [tool.pytest.ini_options]
 minversion = "7.0"
 testpaths = ["tests"]
 addopts = "-q"
+filterwarnings = ["ignore:phantomtext.legacy is the 0.1 API:DeprecationWarning"]

@@ -1,4 +1,4 @@
-from phantomtext.content_obfuscation import ContentObfuscator
+from phantomtext.legacy.content_obfuscation import ContentObfuscator
 
 
 def main():

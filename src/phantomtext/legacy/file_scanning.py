@@ -1,12 +1,10 @@
 import os
 
-from tqdm import tqdm
-
-from phantomtext.obfuscation.diacritical_marks import DiacriticalMarks
-from phantomtext.obfuscation.homoglyph_text import HomoglyphText
-from phantomtext.obfuscation.reordering_char import BidiText
-from phantomtext.obfuscation.zero_width_text import ZeroWidthText
-from phantomtext.text_loader import TextLoader
+from phantomtext.legacy.obfuscation.diacritical_marks import DiacriticalMarks
+from phantomtext.legacy.obfuscation.homoglyph_text import HomoglyphText
+from phantomtext.legacy.obfuscation.reordering_char import BidiText
+from phantomtext.legacy.obfuscation.zero_width_text import ZeroWidthText
+from phantomtext.legacy.text_loader import TextLoader
 
 
 class FileScanner:
@@ -70,9 +68,9 @@ class FileScanner:
         """
         reports = []
 
-        # Iterate over all files in the directory using tqdm for a progress bar
+        # Iterate over all files in the directory
         for root, _, files in os.walk(dir_path):
-            for file_name in tqdm(files, desc="Scanning files", unit="file"):
+            for file_name in files:
                 file_path = os.path.join(root, file_name)
                 report = self.scan_file(file_path)
                 reports.append(report)

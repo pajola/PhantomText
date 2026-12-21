@@ -1,4 +1,4 @@
-from ..core.base import ObfuscationAttack
+from ..base import ObfuscationAttack
 
 # Define Unicode Bidi override characters
 PDF = chr(0x202C)

@@ -1,4 +1,4 @@
-from phantomtext.file_scanning import FileScanner
+from phantomtext.legacy.file_scanning import FileScanner
 
 
 def main():

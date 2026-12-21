@@ -1,6 +1,3 @@
-"""Core abstractions shared across PhantomText (attack base classes, and
-later the security policy and registry)."""
-
-from .base import Attack, InjectionAttack, ObfuscationAttack
-
-__all__ = ["Attack", "ObfuscationAttack", "InjectionAttack"]
+"""Core v2 abstractions: the Finding/Report schema (ADR-014), and later the
+policy and the detector registry. The 0.1 attack base classes moved to
+:mod:`phantomtext.legacy.base`."""

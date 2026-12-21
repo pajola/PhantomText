@@ -1,5 +1,9 @@
 # PhantomText Toolkit
 
+> **0.2 alpha — 1.0 rebuild in progress** ([plan](docs/roadmap/V1-PLAN.md)). The 0.1 API below now lives in
+> `phantomtext.legacy` (deprecated, removed in 1.1): `pip install "phantomtext[legacy]"`, then
+> `from phantomtext.legacy import FileScanner`. Python ≥ 3.11.
+
 <img src="./phantomText.jpg" alt="image info" width="200"/>
 
 Official experiment repo of our paper "The Hidden Threat in Plain Text: Attacking RAG Data Loaders" presented at ACM AISec 2025 (CCS workshop).

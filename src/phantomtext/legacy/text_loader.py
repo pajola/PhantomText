@@ -1,6 +1,6 @@
-from phantomtext.formats.docx import DOCXHandler
-from phantomtext.formats.html import HTMLHandler
-from phantomtext.formats.pdf import PDFHandler
+from phantomtext.legacy.formats.docx import DOCXHandler
+from phantomtext.legacy.formats.html import HTMLHandler
+from phantomtext.legacy.formats.pdf import PDFHandler
 
 
 class TextLoader:

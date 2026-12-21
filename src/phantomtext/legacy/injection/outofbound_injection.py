@@ -9,7 +9,7 @@ from PyPDF2 import PdfReader, PdfWriter
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
-from ..core.base import InjectionAttack
+from ..base import InjectionAttack
 
 
 class OutOfBoundInjection(InjectionAttack):
