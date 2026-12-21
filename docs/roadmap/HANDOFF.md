@@ -27,7 +27,7 @@ is right — correct this file first, say so, then continue.
 
 ## Git state *(verified 2026-12-21)*
 - `main` @ `910b013` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–d (#19–#23).
-- Suite: 840 passed, 2 skipped on Python 3.12 (the table tests run on 3.14 only); 40 Rust tests; ruff, mypy, clippy clean.
+- Suite: 818 passed, 2 skipped on Python 3.12 (the table tests run on 3.14 only); 40 Rust tests; ruff, mypy, clippy clean.
 
 ## Done
 - 2026-08-03 — ARC-001 (governance) + ARC-002 (src layout / hygiene). *(#1, #3)*
