@@ -49,6 +49,7 @@ RATED = frozenset(
     {
         "zero_width",
         "format_chars",
+        "private_use",
         "whitespace",
         "soft_hyphen",
         "homoglyph",

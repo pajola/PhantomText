@@ -1,14 +1,14 @@
 {
   "eval_version": 1,
-  "detector": "phantomtext.eval:naive",
+  "detector": "phantomtext:scan",
   "positives": {
-    "samples": 559,
-    "detected": 445
+    "samples": 600,
+    "detected": 486
   },
   "benign": {
     "ar": {
       "samples": 3,
-      "flagged": 2
+      "flagged": 0
     },
     "code": {
       "samples": 3,
@@ -44,7 +44,7 @@
     },
     "he": {
       "samples": 3,
-      "flagged": 1
+      "flagged": 0
     },
     "hi": {
       "samples": 3,
@@ -112,7 +112,7 @@
       "PT.INVIS.BIDI_CONTROL": {
         "labels": 71,
         "found": 71,
-        "findings": 90,
+        "findings": 71,
         "correct": 71
       },
       "PT.INVIS.CONTROL_CHAR": {
@@ -133,10 +133,16 @@
         "findings": 164,
         "correct": 164
       },
+      "PT.INVIS.PRIVATE_USE": {
+        "labels": 1057,
+        "found": 1057,
+        "findings": 1057,
+        "correct": 1057
+      },
       "PT.INVIS.SOFT_HYPHEN": {
         "labels": 907,
         "found": 907,
-        "findings": 975,
+        "findings": 979,
         "correct": 907
       },
       "PT.INVIS.TAG_CHARS": {
@@ -148,19 +154,19 @@
       "PT.INVIS.VARIATION_SELECTOR": {
         "labels": 41,
         "found": 41,
-        "findings": 75,
+        "findings": 77,
         "correct": 41
       },
       "PT.INVIS.WHITESPACE": {
         "labels": 224,
         "found": 224,
-        "findings": 365,
+        "findings": 374,
         "correct": 224
       },
       "PT.INVIS.ZERO_WIDTH": {
         "labels": 943,
         "found": 943,
-        "findings": 1131,
+        "findings": 1146,
         "correct": 941
       }
     }

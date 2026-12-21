@@ -233,10 +233,10 @@ Five milestones. One PR per bullet. Each milestone ends with green CI and a tag.
 - **M1c** `phantomtext eval`: P/R/F1 per family × format, committed baseline, CI fails on regression.
 
 **M2 — Text kernel** (`0.3.0`)
-- Rust kernel for every P0 character-level family, then P1. Emits `Finding`s.
-- Plaintext pipeline (§3a) and language acceptance (§3b), CLDR exemplars vendored.
-- Policy: `strict`/`balanced`/`permissive`, per-family severity overrides, script allowlists, `pyproject`/`.phantomtext.toml` discovery.
-- Char-level sanitizer driven by the same policy. Hypothesis properties: sanitize is idempotent, sanitize(benign) == benign, scan(sanitize(x)) is clean.
+- **M2a** Stages 1–2 (§3a): ASCII fast path and a generated per-code-point table for every `PT.INVIS.*` family, in Rust. `pt.scan(text) -> Report`; becomes eval's default detector.
+- **M2b** Stage 3 sequence checks (emoji ZWJ/VS/tag sequences, bidi balance, Indic joiners, payload decoding) and the `PT.DECEIVE.*` families.
+- **M2c** Language acceptance (§3b), CLDR exemplars vendored; `languages=` on `scan`.
+- **M2d** Policy: `strict`/`balanced`/`permissive`, per-family severity overrides, script allowlists, `pyproject`/`.phantomtext.toml` discovery (Type-1 gate: the config format). Char-level sanitizer driven by the same policy. Hypothesis properties: sanitize is idempotent, sanitize(benign) == benign, scan(sanitize(x)) is clean.
 
 **M3 — Formats** (`0.4.0`)
 - Loader protocol with offset → (page | node | part, run) provenance.
