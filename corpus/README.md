@@ -6,11 +6,13 @@ samples must produce findings that match their labels.
 | Path | What | Edited by |
 |------|------|-----------|
 | `benign/<lang>.txt` | Original text, one sample per blank-line-separated paragraph | hand |
+| `benign-html/<lang>-<name>.html` | Original web pages (`format: "html"`) | hand |
 | `manifest.jsonl` | Every benign sample plus every attacked variant, with labels | `python -m phantomtext.corpus build` |
 | `baseline.json` | The default detector's counts per family; CI fails if they change | `python -m phantomtext.eval --update` |
 | `baseline-languages.json` | The same, with each sample's language passed as `languages=` | `python -m phantomtext.eval --languages --update` |
 
-Invisible characters are written as `\uXXXX` / `\UXXXXXXXX` escapes in both files, so every one shows in a diff.
+Invisible characters are written as `\uXXXX` / `\UXXXXXXXX` escapes in every file, so every one shows in a diff
+(HTML pages may also use character references such as `&zwnj;`, as real pages do).
 
 ```bash
 uv run --no-sync python -m phantomtext.corpus build   # after editing benign/
@@ -45,3 +47,6 @@ Each of the 16 `phantomtext.attacks` techniques runs on the first two paragraphs
 applies to. Seeds, variants (bidi mode, homoglyph script, style), rates (1.0 / 0.3 / 0.05) and payloads are
 derived from a CRC of `technique|source_id`. Adding a benign paragraph therefore never reshuffles existing
 samples.
+
+HTML positives apply every technique to each page's first plain paragraph and splice it back; labels are offsets
+into the HTML source. Half the pages (by seed) write the added hidden characters as `&#x…;` references.

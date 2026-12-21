@@ -32,7 +32,7 @@ def test_manifest_has_no_raw_hidden_characters():
 def test_ids_unique_and_kinds_valid():
     assert len({s.id for s in SAMPLES}) == len(SAMPLES)
     assert {s.kind for s in SAMPLES} == {"benign", "positive"}
-    assert {s.format for s in SAMPLES} == {"text"}
+    assert {s.format for s in SAMPLES} == {"text", "html"}
 
 
 def test_benign_samples_carry_no_labels():
@@ -48,7 +48,9 @@ def test_positives_are_labelled_and_point_at_a_benign_source():
             assert 0 <= lb.span.char_start < lb.span.char_end <= len(s.text), s.id
 
 
-@pytest.mark.parametrize("sample", POSITIVE[::17], ids=lambda s: s.id)
+@pytest.mark.parametrize(
+    "sample", [s for s in POSITIVE if s.format == "text"][::17], ids=lambda s: s.id
+)
 def test_positive_regenerates_from_its_params(sample):
     source = next(s for s in BENIGN if s.id == sample.source_id)
     params = dict(sample.params)
@@ -157,3 +159,30 @@ def test_cli_check(tmp_path, capsys):
     assert corpus.main(["check", "--root", str(tmp_path)]) == 1
     assert corpus.main(["build", "--root", str(tmp_path)]) == 0
     assert corpus.main(["check", "--root", str(tmp_path)]) == 0
+
+
+# --- HTML samples ---------------------------------------------------------------------
+
+HTML = [s for s in SAMPLES if s.format == "html"]
+
+
+def test_html_pages_and_positives_exist():
+    pages = [s for s in HTML if s.kind == "benign"]
+    assert len(pages) >= 8
+    assert {s.params["encoding"] for s in HTML if s.kind == "positive"} == {"raw", "entity"}
+    assert {s.technique for s in HTML if s.kind == "positive"} == set(attacks.TECHNIQUES)
+
+
+def test_html_labels_point_at_what_the_attack_added():
+    from phantomtext.formats.html import extract
+
+    for s in HTML:
+        if s.kind != "positive":
+            continue
+        source = next(b.text for b in HTML if b.id == s.source_id)
+        # The page outside the rewritten paragraph is untouched...
+        assert s.text.startswith(source[: s.labels[0].span.char_start - 200][:50])
+        # ...and every label covers source that decodes to something.
+        for lb in s.labels:
+            piece = s.text[lb.span.char_start : lb.span.char_end]
+            assert extract(f"<p>{piece}</p>").text or lb.family == "PT.INVIS.CONTROL_CHAR", s.id

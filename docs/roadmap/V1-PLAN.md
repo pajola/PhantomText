@@ -240,7 +240,9 @@ Five milestones. One PR per bullet. Each milestone ends with green CI and a tag.
 
 **M3 — Formats** (`0.4.0`)
 - Loader protocol with offset → (page | node | part, run) provenance.
-- HTML, DOCX, PDF loaders. P0 document-level families. Doc-level sanitize for HTML/DOCX (PDF: report only in 1.0).
+- **M3a** HTML loader (stdlib parser), `scan_file`, HTML corpus; character-level families inside HTML.
+- **M3b** HTML document-level families (hidden nodes, zero-size font, invisible fill, camouflage, off-page, metadata) and their generators.
+- **M3c** DOCX, **M3d** PDF (`pypdfium2`). P0 document-level families. Doc-level sanitize for HTML/DOCX (PDF: report only in 1.0).
 - Benchmarks, then the Rust-vs-lxml decision for DOCX/HTML, recorded as one ADR.
 
 **M4 — Surfaces** (`1.0.0rc1`)

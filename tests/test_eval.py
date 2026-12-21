@@ -67,7 +67,7 @@ def test_counts_ratios():
 
 def test_hit_miss_and_false_positive():
     s = positive("a\u200bb\u200cc", (ZW, 1, 2), (ZW, 3, 4))
-    res = ev.evaluate(lambda _t: [finding(ZW, 1, 2), finding(ZW, 0, 1)], [s])
+    res = ev.evaluate(lambda _t, **_kw: [finding(ZW, 1, 2), finding(ZW, 0, 1)], [s])
     c = res.counts("text", ZW)
     assert (c.labels, c.found, c.findings, c.correct) == (2, 1, 2, 1)
     assert res.positives_detected == 1
@@ -75,7 +75,7 @@ def test_hit_miss_and_false_positive():
 
 def test_wrong_family_does_not_hit():
     s = positive("a\u200bb", (ZW, 1, 2))
-    res = ev.evaluate(lambda _t: [finding("PT.INVIS.FORMAT_CHAR", 1, 2)], [s])
+    res = ev.evaluate(lambda _t, **_kw: [finding("PT.INVIS.FORMAT_CHAR", 1, 2)], [s])
     assert res.counts("text", ZW).found == 0
     assert res.counts("text", "PT.INVIS.FORMAT_CHAR").correct == 0
     assert res.positives_detected == 0
@@ -83,18 +83,18 @@ def test_wrong_family_does_not_hit():
 
 def test_benign_findings_are_false_positives_per_language():
     benign = Sample("b", "benign", "fa", "x\u200cy")
-    res = ev.evaluate(lambda _t: [finding(ZW, 1, 2)], [benign])
+    res = ev.evaluate(lambda _t, **_kw: [finding(ZW, 1, 2)], [benign])
     assert res.benign_flagged["fa"] == 1
     assert res.counts("text", ZW).correct == 0
 
 
 def test_detector_may_return_a_report():
     s = positive("a\u200bb", (ZW, 1, 2))
-    res = ev.evaluate(lambda _t: Report((finding(ZW, 1, 2),)), [s])
+    res = ev.evaluate(lambda _t, **_kw: Report((finding(ZW, 1, 2),)), [s])
     assert res.counts("text", ZW).found == 1
 
 
-def oracle(text: str) -> list[Finding]:
+def oracle(text: str, **_kw) -> list[Finding]:
     return [finding(lb.family, lb.span.char_start, lb.span.char_end) for lb in ORACLE[text]]
 
 
@@ -113,7 +113,7 @@ def test_oracle_scores_perfectly_on_the_corpus():
 
 
 def test_silent_detector_scores_zero_recall():
-    res = ev.evaluate(lambda _t: [], SAMPLES)
+    res = ev.evaluate(lambda _t, **_kw: [], SAMPLES)
     assert res.overall.recall == 0.0 and res.overall.precision is None
     assert res.positives_detected == 0
 
@@ -123,9 +123,11 @@ def test_silent_detector_scores_zero_recall():
 
 def test_compare_flags_regressions_and_improvements():
     s = positive("a\u200bb\u200cc", (ZW, 1, 2), (ZW, 3, 4))
-    base = ev.evaluate(lambda _t: [finding(ZW, 1, 2)], [s], "d").to_dict()
-    worse = ev.evaluate(lambda _t: [finding(ZW, 0, 1)], [s], "d").to_dict()
-    better = ev.evaluate(lambda _t: [finding(ZW, 1, 2), finding(ZW, 3, 4)], [s], "d").to_dict()
+    base = ev.evaluate(lambda _t, **_kw: [finding(ZW, 1, 2)], [s], "d").to_dict()
+    worse = ev.evaluate(lambda _t, **_kw: [finding(ZW, 0, 1)], [s], "d").to_dict()
+    better = ev.evaluate(
+        lambda _t, **_kw: [finding(ZW, 1, 2), finding(ZW, 3, 4)], [s], "d"
+    ).to_dict()
     assert ev.compare(base, base) == ([], [])
     regressions, _ = ev.compare(base, worse)
     assert any("labels found: 1 -> 0" in r for r in regressions)
@@ -193,7 +195,7 @@ def test_naive_families(char, family):
 
 
 def test_naive_has_full_invisible_recall_on_the_corpus():
-    res = ev.evaluate(ev.naive, SAMPLES)
+    res = ev.evaluate(ev.naive, [s for s in SAMPLES if s.format == "text"])
     for fam, c in res.families["text"].items():
         if fam.startswith("PT.INVIS."):
             assert c.recall == 1.0, fam
@@ -207,7 +209,7 @@ def test_languages_baseline_is_committed_and_current():
 def test_languages_mode_passes_each_samples_language():
     seen: list[list[str] | None] = []
 
-    def detector(text, languages=None):
+    def detector(text, languages=None, **_kw):
         seen.append(languages)
         return []
 
