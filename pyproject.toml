@@ -36,14 +36,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The 0.1 API (phantomtext.legacy), removed in 1.1.
-legacy = [
-    "PyPDF2>=3.0",
-    "python-docx>=1.1",
-    "beautifulsoup4>=4.11",
-    "lxml>=4.9",
-    "reportlab>=4.0",
-]
 dev = [
     "pytest>=7.4",
     "pytest-cov>=4.1",
@@ -82,7 +74,6 @@ extend-exclude = ["*.md"]
 select = ["E", "F", "I", "W", "UP", "B", "C4"]
 [tool.ruff.lint.per-file-ignores]
 # The 0.1 code is frozen until its removal in 1.1; it is not reflowed.
-"src/phantomtext/legacy/**" = ["E501"]
 # XML templates and OOXML namespace URIs don't wrap.
 "src/phantomtext/attacks/docx.py" = ["E501"]
 "src/phantomtext/formats/docx.py" = ["E501"]
@@ -100,12 +91,7 @@ disallow_untyped_defs = false
 warn_unused_ignores = true
 
 # The 0.1 code is untyped and frozen until its removal in 1.1.
-[[tool.mypy.overrides]]
-module = ["phantomtext.legacy", "phantomtext.legacy.*"]
-ignore_errors = true
-
 [tool.pytest.ini_options]
 minversion = "7.0"
 testpaths = ["tests", "src/phantomtext/attacks", "src/phantomtext/__init__.py", "src/phantomtext/_scan.py", "src/phantomtext/policy.py", "src/phantomtext/formats"]
 addopts = "-q --doctest-modules"
-filterwarnings = ["ignore:phantomtext.legacy is the 0.1 API:DeprecationWarning"]
