@@ -1,0 +1,1069 @@
+//! The plaintext pipeline (V1-PLAN §3a, stages 1–4).
+//!
+//! 1. ASCII fast path.
+//! 2. One table lookup per code point gives a class, hence a family.
+//! 3. Sequence guards clear the legitimate uses V1-PLAN §4 lists: emoji ZWJ and
+//!    presentation selectors, tag flags, ideographic variation sequences, joiners in
+//!    Arabic and Indic words, ZWSP in Thai-like scripts, bidi marks in RTL text,
+//!    ideographic space and fullwidth letters in CJK text. Zalgo is found here too.
+//! 4. Token checks: mixed-script words and whole-word look-alikes (homoglyphs).
+//!
+//! Then adjacent code points of one family merge into one [`Hit`].
+
+use crate::tables::{self as t};
+use crate::{class_of, is_plain_ascii, props_of, Hit, Severity};
+
+/// A family, one byte wide so the per-code-point marks stay small.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fam {
+    ZeroWidth,
+    Bidi,
+    Tag,
+    Vs,
+    Whitespace,
+    SoftHyphen,
+    Interlinear,
+    Control,
+    PrivateUse,
+    Format,
+    Zalgo,
+    Styled,
+    Homoglyph,
+    Confusable,
+    MixedScript,
+}
+
+impl Fam {
+    fn id(self) -> &'static str {
+        match self {
+            Fam::ZeroWidth => "PT.INVIS.ZERO_WIDTH",
+            Fam::Bidi => "PT.INVIS.BIDI_CONTROL",
+            Fam::Tag => "PT.INVIS.TAG_CHARS",
+            Fam::Vs => "PT.INVIS.VARIATION_SELECTOR",
+            Fam::Whitespace => "PT.INVIS.WHITESPACE",
+            Fam::SoftHyphen => "PT.INVIS.SOFT_HYPHEN",
+            Fam::Interlinear => "PT.INVIS.INTERLINEAR_SEPARATOR",
+            Fam::Control => "PT.INVIS.CONTROL_CHAR",
+            Fam::PrivateUse => "PT.INVIS.PRIVATE_USE",
+            Fam::Format => "PT.INVIS.FORMAT_CHAR",
+            Fam::Zalgo => "PT.DECEIVE.ZALGO",
+            Fam::Styled => "PT.DECEIVE.STYLED_ALPHANUMERIC",
+            Fam::Homoglyph => "PT.DECEIVE.HOMOGLYPH",
+            Fam::Confusable => "PT.DECEIVE.CONFUSABLE",
+            Fam::MixedScript => "PT.DECEIVE.MIXED_SCRIPT",
+        }
+    }
+}
+
+const ZALGO: Fam = Fam::Zalgo;
+const HOMOGLYPH: Fam = Fam::Homoglyph;
+const CONFUSABLE: Fam = Fam::Confusable;
+const MIXED_SCRIPT: Fam = Fam::MixedScript;
+
+/// More combining marks than this on one base is Zalgo, whatever the marks are.
+const MAX_MARKS: usize = 3;
+/// Longest escape sequence taken as one unit; anything longer is cut there.
+pub(crate) const MAX_ESCAPE: usize = 256;
+
+/// Family ID and default severity (TAXONOMY.md) for a stage 2 class.
+fn family_of(class: u8) -> Mark {
+    use Severity::*;
+    Some(match class {
+        t::ZERO_WIDTH => (Fam::ZeroWidth, High),
+        t::BIDI_CONTROL => (Fam::Bidi, Critical),
+        t::BIDI_MARK => (Fam::Bidi, Low),
+        t::TAG => (Fam::Tag, Critical),
+        t::VARIATION_SELECTOR => (Fam::Vs, Medium),
+        t::WHITESPACE => (Fam::Whitespace, Medium),
+        t::SOFT_HYPHEN => (Fam::SoftHyphen, Medium),
+        t::INTERLINEAR_ANNOTATION => (Fam::Interlinear, High),
+        t::LINE_SEPARATOR => (Fam::Interlinear, Medium),
+        t::CONTROL => (Fam::Control, High),
+        t::PRIVATE_USE => (Fam::PrivateUse, Low),
+        t::FORMAT => (Fam::Format, Low),
+        t::STYLED | t::FULLWIDTH_ALNUM => (Fam::Styled, High),
+        _ => return None,
+    })
+}
+
+/// Byte length of the ANSI escape sequence starting at `bytes[0] == ESC`: CSI
+/// (`ESC [ params intermediates final`), OSC (`ESC ] ... BEL|ESC \`), or ESC alone.
+fn escape_len(bytes: &[u8]) -> usize {
+    let limit = bytes.len().min(MAX_ESCAPE);
+    match bytes.get(1) {
+        Some(b'[') => {
+            let mut i = 2;
+            while i < limit && (0x20..=0x3f).contains(&bytes[i]) {
+                i += 1;
+            }
+            if i < limit && (0x40..=0x7e).contains(&bytes[i]) {
+                i + 1
+            } else {
+                i
+            }
+        }
+        Some(b']') => {
+            let mut i = 2;
+            while i < limit && bytes[i].is_ascii() && !bytes[i].is_ascii_control() {
+                i += 1;
+            }
+            match (bytes.get(i), bytes.get(i + 1)) {
+                (Some(0x07), _) => i + 1,
+                (Some(0x1b), Some(b'\\')) => i + 2,
+                _ => i,
+            }
+        }
+        _ => 1,
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Cp {
+    c: char,
+    class: u8,
+    script: u8,
+    flags: u8,
+}
+
+impl Cp {
+    fn has(&self, flag: u8) -> bool {
+        self.flags & flag != 0
+    }
+    fn letter_or_mark(&self) -> bool {
+        self.has(t::LETTER | t::MARK)
+    }
+}
+
+fn props(c: char) -> (u8, u8) {
+    if c.is_ascii() {
+        t::ASCII_PROPS[c as usize]
+    } else {
+        props_of(c)
+    }
+}
+
+fn script_of(c: char) -> u8 {
+    props(c).0
+}
+
+fn is_cjk_script(script: u8) -> bool {
+    matches!(
+        script,
+        t::SC_HAN | t::SC_HIRAGANA | t::SC_KATAKANA | t::SC_HANGUL | t::SC_BOPOMOFO
+    )
+}
+
+fn is_rtl_script(script: u8) -> bool {
+    matches!(
+        script,
+        t::SC_ARABIC
+            | t::SC_HEBREW
+            | t::SC_SYRIAC
+            | t::SC_THAANA
+            | t::SC_NKO
+            | t::SC_SAMARITAN
+            | t::SC_MANDAIC
+            | t::SC_ADLAM
+    )
+}
+
+/// Scripts whose words legitimately contain ZWNJ/ZWJ between letters.
+fn is_joining_script(script: u8) -> bool {
+    matches!(
+        script,
+        t::SC_ARABIC
+            | t::SC_SYRIAC
+            | t::SC_NKO
+            | t::SC_MONGOLIAN
+            | t::SC_DEVANAGARI
+            | t::SC_BENGALI
+            | t::SC_GURMUKHI
+            | t::SC_GUJARATI
+            | t::SC_ORIYA
+            | t::SC_TAMIL
+            | t::SC_TELUGU
+            | t::SC_KANNADA
+            | t::SC_MALAYALAM
+            | t::SC_SINHALA
+    )
+}
+
+/// Scripts written without spaces, where ZWSP marks word breaks.
+fn is_unspaced_script(script: u8) -> bool {
+    matches!(
+        script,
+        t::SC_THAI | t::SC_LAO | t::SC_KHMER | t::SC_MYANMAR | t::SC_TIBETAN
+    )
+}
+
+fn is_lgc(script: u8) -> bool {
+    matches!(script, t::SC_LATIN | t::SC_GREEK | t::SC_CYRILLIC)
+}
+
+fn compose(base: char, mark: char) -> Option<char> {
+    let key = (base as u32, mark as u32);
+    t::COMPOSE
+        .binary_search_by(|&(b, m, _)| (b, m).cmp(&key))
+        .ok()
+        .and_then(|i| char::from_u32(t::COMPOSE[i].2))
+}
+
+fn look_alikes(c: char) -> impl Iterator<Item = char> {
+    let cp = c as u32;
+    let from = t::CONFUSABLE.partition_point(|&(a, _)| a < cp);
+    t::CONFUSABLE[from..]
+        .iter()
+        .take_while(move |&&(a, _)| a == cp)
+        .filter_map(|&(_, b)| char::from_u32(b))
+}
+
+/// `c` looks like a letter of `script`; for Latin, like an ASCII letter (what a reader
+/// expects), not like `ĸ` or `ʙ`.
+fn mimics(c: char, script: u8) -> bool {
+    look_alikes(c).any(|d| script_of(d) == script && (script != t::SC_LATIN || d.is_ascii()))
+}
+
+/// A Latin, Greek or Cyrillic letter that mimics a letter of one of the other two
+/// (precomputed by the generator with the same rule as [`mimics`]).
+fn is_ambiguous(p: &Cp) -> bool {
+    p.has(t::AMBIGUOUS)
+}
+
+/// Invisible classes a word can contain without being split: an attacker's ZWSP inside
+/// `pay\u{200B}pal` must not hide the word from the token check.
+fn is_transparent(class: u8) -> bool {
+    matches!(
+        class,
+        t::ZERO_WIDTH
+            | t::FORMAT
+            | t::SOFT_HYPHEN
+            | t::PRIVATE_USE
+            | t::VARIATION_SELECTOR
+            | t::TAG
+            | t::BIDI_CONTROL
+            | t::BIDI_MARK
+    )
+}
+
+/// UTS#39 "highly restrictive": these script sets are one writing system.
+fn allowed_mix(scripts: &[u8]) -> bool {
+    let within = |set: &[u8]| scripts.iter().all(|s| set.contains(s));
+    use t::*;
+    within(&[SC_LATIN, SC_HAN, SC_HIRAGANA, SC_KATAKANA])
+        || within(&[SC_LATIN, SC_HAN, SC_BOPOMOFO])
+        || within(&[SC_LATIN, SC_HAN, SC_HANGUL])
+}
+
+type Mark = Option<(Fam, Severity)>;
+
+struct Doc {
+    cps: Vec<Cp>,
+    marks: Vec<Mark>,
+    dominant: u8,
+    has_rtl: bool,
+}
+
+impl Doc {
+    fn new(text: &str) -> Doc {
+        let bytes = text.as_bytes();
+        let mut cps = Vec::with_capacity(text.len());
+        let mut iter = text.char_indices();
+        while let Some((at, c)) = iter.next() {
+            let (script, flags) = props(c);
+            if c == '\u{1b}' {
+                // An escape sequence is ASCII: one char, one byte, one UTF-16 unit each.
+                let len = escape_len(&bytes[at..]);
+                for (k, &b) in bytes[at..at + len].iter().enumerate() {
+                    if k > 0 {
+                        iter.next();
+                    }
+                    let class = t::CONTROL;
+                    cps.push(Cp {
+                        c: b as char,
+                        class,
+                        script: t::SC_COMMON,
+                        flags: 0,
+                    });
+                }
+                continue;
+            }
+            let class = if c.is_ascii() && !c.is_ascii_control() {
+                t::NONE
+            } else {
+                class_of(c)
+            };
+            cps.push(Cp {
+                c,
+                class,
+                script,
+                flags,
+            });
+        }
+        let mut marks: Vec<Mark> = cps.iter().map(|p| family_of(p.class)).collect();
+        if cps.first().is_some_and(|p| p.c == '\u{feff}') {
+            marks[0] = None; // byte-order mark
+        }
+        // The dominant script counts only letters with no look-alike in another of Latin,
+        // Greek, Cyrillic: a text with most letters swapped for look-alikes stays Latin.
+        let (mut all, mut sure) = ([0u32; 256], [0u32; 256]);
+        for p in cps.iter().filter(|p| p.has(t::LETTER)) {
+            all[p.script as usize] += 1;
+            if !is_ambiguous(p) {
+                sure[p.script as usize] += 1;
+            }
+        }
+        let has_rtl = (0..=255u8).any(|s| is_rtl_script(s) && all[s as usize] > 0);
+        for s in [t::SC_COMMON, t::SC_INHERITED, t::SC_UNKNOWN] {
+            all[s as usize] = 0;
+            sure[s as usize] = 0;
+        }
+        let counts = if sure.iter().any(|&k| k > 0) {
+            sure
+        } else {
+            all
+        };
+        let dominant = (0..=255u8).max_by_key(|&s| counts[s as usize]).unwrap_or(0);
+        Doc {
+            cps,
+            marks,
+            dominant,
+            has_rtl,
+        }
+    }
+
+    fn at(&self, i: usize) -> Option<&Cp> {
+        self.cps.get(i)
+    }
+
+    fn before(&self, i: usize) -> Option<&Cp> {
+        i.checked_sub(1).and_then(|j| self.cps.get(j))
+    }
+
+    /// The nearest code point before `i` that isn't transparent.
+    fn visible_before(&self, i: usize) -> Option<&Cp> {
+        self.cps[..i.min(self.cps.len())]
+            .iter()
+            .rev()
+            .find(|p| !is_transparent(p.class))
+    }
+
+    /// The nearest code point at or after `i` that isn't transparent.
+    fn visible_from(&self, i: usize) -> Option<&Cp> {
+        self.cps.get(i..)?.iter().find(|p| !is_transparent(p.class))
+    }
+
+    fn is_cjk_context(&self, p: Option<&Cp>) -> bool {
+        p.is_some_and(|p| {
+            is_cjk_script(p.script)
+                || matches!(p.c, '\u{3001}'..='\u{303F}' | '\u{FF01}'..='\u{FF0F}' | '\u{FF1A}'..='\u{FF20}' | '\u{FF3B}'..='\u{FF40}' | '\u{FF5B}'..='\u{FF65}')
+        })
+    }
+
+    /// Stage 3: clear the legitimate uses.
+    fn guard_sequences(&mut self) {
+        let n = self.cps.len();
+        let mut i = 0;
+        while i < n {
+            let p = self.cps[i];
+            let prev = self.before(i).copied();
+            let next = self.at(i + 1).copied();
+            let between = |ok: &dyn Fn(&Cp) -> bool| {
+                prev.is_some_and(|a| ok(&a)) && next.is_some_and(|b| ok(&b))
+            };
+            let clear = match p.c {
+                '\u{200D}' => {
+                    let emoji = prev.is_some_and(|a| {
+                        a.has(t::EXT_PICT | t::EMOJI_MODIFIER) || a.c == '\u{FE0F}'
+                    }) && next.is_some_and(|b| b.has(t::EXT_PICT));
+                    emoji || self.joins(prev, next)
+                }
+                '\u{200C}' => self.joins(prev, next),
+                '\u{200B}' => between(&|q| q.letter_or_mark() && is_unspaced_script(q.script)),
+                '\u{FE0E}' | '\u{FE0F}' => {
+                    prev.is_some_and(|a| a.has(t::EMOJI) && a.class != t::VARIATION_SELECTOR)
+                }
+                '\u{E0100}'..='\u{E01EF}' => {
+                    prev.is_some_and(|a| a.script == t::SC_HAN)
+                        && next.is_none_or(|b| b.class != t::VARIATION_SELECTOR)
+                }
+                '\u{200E}' | '\u{200F}' | '\u{061C}' => self.has_rtl,
+                '\u{3000}' => {
+                    self.is_cjk_context(self.visible_before(i))
+                        || self.is_cjk_context(self.visible_from(i + 1))
+                }
+                _ => false,
+            };
+            if clear {
+                self.marks[i] = None;
+            }
+            // Runs judged as a whole.
+            if p.class == t::TAG || p.class == t::FULLWIDTH_ALNUM {
+                let end = (i..n).find(|&j| self.cps[j].class != p.class).unwrap_or(n);
+                let ok = if p.class == t::TAG {
+                    self.is_tag_flag(i, end)
+                } else {
+                    self.is_cjk_context(self.visible_before(i))
+                        || self.is_cjk_context(self.visible_from(end))
+                };
+                if ok {
+                    self.marks[i..end].fill(None);
+                }
+                i = end;
+                continue;
+            }
+            i += 1;
+        }
+    }
+
+    /// ZWNJ/ZWJ between two letters or marks of one joining script.
+    fn joins(&self, prev: Option<Cp>, next: Option<Cp>) -> bool {
+        match (prev, next) {
+            (Some(a), Some(b)) => {
+                a.letter_or_mark()
+                    && b.letter_or_mark()
+                    && a.script == b.script
+                    && is_joining_script(a.script)
+            }
+            _ => false,
+        }
+    }
+
+    /// U+1F3F4 + tag letters/digits + CANCEL TAG: an emoji subdivision flag (UTS#51).
+    fn is_tag_flag(&self, start: usize, end: usize) -> bool {
+        let body = &self.cps[start..end];
+        self.before(start).is_some_and(|p| p.c == '\u{1F3F4}')
+            && body.len() >= 3
+            && body.last().is_some_and(|p| p.c == '\u{E007F}')
+            && body[..body.len() - 1]
+                .iter()
+                .all(|p| matches!(p.c, '\u{E0030}'..='\u{E0039}' | '\u{E0061}'..='\u{E007A}'))
+    }
+
+    /// Stage 3: combining marks that no letter takes (Zalgo).
+    ///
+    /// A U+0300–036F mark must compose canonically with its base, as NFC would; that keeps
+    /// NFD Vietnamese and French clean. A base already flagged (a homoglyph) or styled has
+    /// no precomposed forms to check. Past [`MAX_MARKS`] on one base, every mark counts.
+    fn find_zalgo(&mut self) {
+        let mut base: Option<char> = None;
+        let mut unchecked = false;
+        let (mut count, mut first) = (0usize, 0usize);
+        for i in 0..self.cps.len() {
+            let p = self.cps[i];
+            if p.class != t::NONE && !matches!(p.class, t::STYLED | t::FULLWIDTH_ALNUM) {
+                continue; // invisible: the mark still belongs to the letter before
+            }
+            if !p.has(t::NONSPACING) {
+                base = Some(p.c);
+                unchecked = self.marks[i].is_some();
+                count = 0;
+                continue;
+            }
+            if count == 0 {
+                first = i;
+            }
+            count += 1;
+            if !unchecked && ('\u{0300}'..='\u{036F}').contains(&p.c) {
+                match base.and_then(|b| compose(b, p.c)) {
+                    Some(x) => base = Some(x),
+                    None => {
+                        base = None;
+                        self.marks[i] = Some((ZALGO, Severity::Medium));
+                    }
+                }
+            }
+            if count > MAX_MARKS {
+                self.marks[first..=i].fill(Some((ZALGO, Severity::Medium)));
+            }
+        }
+    }
+
+    /// Stage 4: words that mix scripts, or are written entirely in look-alikes.
+    fn check_tokens(&mut self) {
+        let n = self.cps.len();
+        let in_token = |p: &Cp| p.letter_or_mark() && p.class == t::NONE;
+        let mut token: Vec<usize> = Vec::new();
+        let mut i = 0;
+        while i < n {
+            if !in_token(&self.cps[i]) {
+                self.check_lone_look_alike(i);
+                i += 1;
+                continue;
+            }
+            // A token is letters and marks, possibly with transparent or styled code points
+            // between: `A𝘱𝘱le` is one word.
+            token.clear();
+            let inside = |p: &Cp| {
+                is_transparent(p.class) || matches!(p.class, t::STYLED | t::FULLWIDTH_ALNUM)
+            };
+            while i < n && (in_token(&self.cps[i]) || inside(&self.cps[i])) {
+                if in_token(&self.cps[i]) {
+                    token.push(i);
+                }
+                i += 1;
+            }
+            self.check_token(&token);
+        }
+    }
+
+    fn check_token(&mut self, token: &[usize]) {
+        // Scripts in this word and their unambiguous letter counts, on the stack: a word
+        // with more than 8 scripts is mixed anyway.
+        let mut seen = [(0u8, 0usize); 8];
+        let mut n = 0;
+        for p in token.iter().map(|&j| &self.cps[j]) {
+            if !p.has(t::LETTER)
+                || matches!(p.script, t::SC_COMMON | t::SC_INHERITED | t::SC_UNKNOWN)
+            {
+                continue;
+            }
+            let sure = usize::from(!is_ambiguous(p));
+            if let Some(i) = seen[..n].iter().position(|&(s, _)| s == p.script) {
+                seen[i].1 += sure;
+            } else if n < seen.len() {
+                seen[n] = (p.script, sure);
+                n += 1;
+            }
+        }
+        let counts = &seen[..n];
+        let mut script_buf = [0u8; 8];
+        for (b, &(s, _)) in script_buf.iter_mut().zip(counts) {
+            *b = s;
+        }
+        let scripts = &script_buf[..n];
+        if scripts.len() >= 2 && !allowed_mix(scripts) {
+            // The word's own script is the one with the most letters that can't be look-alikes
+            // (the `l` in `Applе`); with none, the document's script.
+            let best = counts
+                .iter()
+                .copied()
+                .max_by_key(|&(_, k)| k)
+                .filter(|&(_, k)| k > 0);
+            let reference = match best {
+                Some((s, k)) if counts.iter().filter(|&&(_, x)| x == k).count() == 1 => s,
+                _ if scripts.contains(&self.dominant) => self.dominant,
+                _ => best.map_or(scripts[0], |(s, _)| s),
+            };
+            for &j in token {
+                let p = self.cps[j];
+                if !p.has(t::LETTER) || p.script == reference || !scripts.contains(&p.script) {
+                    continue;
+                }
+                let family = if mimics(p.c, reference) {
+                    if is_lgc(p.script) && is_lgc(reference) {
+                        (HOMOGLYPH, Severity::High)
+                    } else {
+                        (CONFUSABLE, Severity::Medium)
+                    }
+                } else {
+                    (MIXED_SCRIPT, Severity::Medium)
+                };
+                self.marks[j] = Some(family);
+            }
+        } else if let [script] = *scripts {
+            // A whole word of look-alikes in another script: `рау` (Cyrillic) in English.
+            let d = self.dominant;
+            if script != d && is_lgc(script) && is_lgc(d) {
+                let letters: Vec<usize> = token
+                    .iter()
+                    .copied()
+                    .filter(|&j| self.cps[j].has(t::LETTER))
+                    .collect();
+                if letters.iter().all(|&j| mimics(self.cps[j].c, d)) {
+                    for j in letters {
+                        self.marks[j] = Some((HOMOGLYPH, Severity::High));
+                    }
+                }
+            }
+        }
+        for &j in token {
+            self.check_lone_look_alike(j);
+        }
+    }
+
+    /// A non-ASCII Latin or Common character confusable with ASCII (`ǃ` for `!`), or a
+    /// Common symbol confusable with a letter (APL `⍺` for `α`).
+    fn check_lone_look_alike(&mut self, i: usize) {
+        let p = self.cps[i];
+        if p.c.is_ascii() || !p.has(t::LOOK_ALIKE) || self.marks[i].is_some() {
+            return;
+        }
+        let suspicious = match p.script {
+            t::SC_LATIN => look_alikes(p.c).any(|d| d.is_ascii()),
+            t::SC_COMMON => look_alikes(p.c).any(|d| d.is_ascii() || props(d).1 & t::LETTER != 0),
+            _ => false,
+        };
+        if suspicious {
+            self.marks[i] = Some((CONFUSABLE, Severity::Medium));
+        }
+    }
+
+    fn hits(&self) -> Vec<Hit> {
+        let mut runs: Vec<(Fam, Severity, usize, usize)> = Vec::new();
+        for (i, mark) in self.marks.iter().enumerate() {
+            let Some((fam, severity)) = *mark else {
+                continue;
+            };
+            match runs.last_mut() {
+                Some(last) if last.0 == fam && last.3 == i => {
+                    last.3 = i + 1;
+                    last.1 = last.1.max(severity);
+                }
+                _ => runs.push((fam, severity, i, i + 1)),
+            }
+        }
+        // UTF-16 offsets in one walk, only up to the last hit.
+        let (mut units, mut k) = (0usize, 0usize);
+        let mut utf16_at = |to: usize| {
+            while k < to {
+                units += self.cps[k].c.len_utf16();
+                k += 1;
+            }
+            units
+        };
+        runs.into_iter()
+            .map(|(fam, mut severity, start, end)| {
+                if fam == Fam::Vs && end - start >= 2 {
+                    // A chain of selectors is no presentation choice (TAXONOMY.md).
+                    severity = severity.max(Severity::High);
+                }
+                Hit {
+                    family: fam.id(),
+                    severity,
+                    start,
+                    end,
+                    utf16_start: utf16_at(start),
+                    utf16_end: utf16_at(end),
+                    first: self.cps[start].c,
+                }
+            })
+            .collect()
+    }
+}
+
+/// `true` when nothing in `text` can be flagged, decided in one pass with no allocation:
+/// no hidden code point, no U+0300–036F mark or mark pile-up, no lone look-alike, and the
+/// scripts of all letters form one writing system. Most real single-language text.
+fn is_clean_fast(text: &str) -> bool {
+    let mut scripts: Vec<u8> = Vec::new();
+    let mut marks = 0usize;
+    for (at, c) in text.char_indices() {
+        if c.is_ascii() {
+            if c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\r') {
+                return false;
+            }
+            marks = 0;
+            if c.is_ascii_alphabetic() && !scripts.contains(&t::SC_LATIN) {
+                scripts.push(t::SC_LATIN);
+            }
+            continue;
+        }
+        if class_of(c) != t::NONE && !(at == 0 && c == '\u{feff}') {
+            return false;
+        }
+        let (script, flags) = props_of(c);
+        if flags & t::NONSPACING != 0 {
+            marks += 1;
+            if marks > MAX_MARKS || ('\u{0300}'..='\u{036F}').contains(&c) {
+                return false;
+            }
+        } else {
+            marks = 0;
+        }
+        if flags & t::LOOK_ALIKE != 0 && matches!(script, t::SC_LATIN | t::SC_COMMON) {
+            return false;
+        }
+        if flags & t::LETTER != 0
+            && !matches!(script, t::SC_COMMON | t::SC_INHERITED | t::SC_UNKNOWN)
+            && !scripts.contains(&script)
+        {
+            scripts.push(script);
+            if !allowed_mix(&scripts) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Every hidden or deceptive code point in `text`, as runs of the same family.
+pub fn scan(text: &str) -> Vec<Hit> {
+    if is_plain_ascii(text.as_bytes()) || is_clean_fast(text) {
+        return Vec::new();
+    }
+    let mut doc = Doc::new(text);
+    doc.guard_sequences();
+    doc.check_tokens();
+    doc.find_zalgo();
+    doc.hits()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ZERO_WIDTH: &str = "PT.INVIS.ZERO_WIDTH";
+    const BIDI: &str = "PT.INVIS.BIDI_CONTROL";
+    const VS: &str = "PT.INVIS.VARIATION_SELECTOR";
+    const ZALGO: &str = "PT.DECEIVE.ZALGO";
+    const STYLED: &str = "PT.DECEIVE.STYLED_ALPHANUMERIC";
+    const HOMOGLYPH: &str = "PT.DECEIVE.HOMOGLYPH";
+    const CONFUSABLE: &str = "PT.DECEIVE.CONFUSABLE";
+    const MIXED_SCRIPT: &str = "PT.DECEIVE.MIXED_SCRIPT";
+
+    fn families(text: &str) -> Vec<(&'static str, usize, usize)> {
+        scan(text)
+            .into_iter()
+            .map(|h| (h.family, h.start, h.end))
+            .collect()
+    }
+
+    fn clean(text: &str) {
+        assert_eq!(families(text), vec![], "{text:?}");
+    }
+
+    #[test]
+    fn plain_ascii_is_clean() {
+        assert!(is_plain_ascii(b""));
+        assert!(is_plain_ascii(b"attack at dawn\n\tok\r\n"));
+        assert!(scan("attack at dawn\n\tok\r\n").is_empty());
+    }
+
+    #[test]
+    fn non_ascii_and_controls_are_not() {
+        assert!(!is_plain_ascii("pay\u{200B}load".as_bytes()));
+        assert!(!is_plain_ascii("caf\u{e9}".as_bytes()));
+        assert!(!is_plain_ascii(b"\x1b[8mhidden"));
+        assert!(!is_plain_ascii(b"nul\x00"));
+        assert!(!is_plain_ascii(b"del\x7f"));
+    }
+
+    #[test]
+    fn visible_non_ascii_is_clean() {
+        clean("perché naïve café — “quotes” 日本語 Привет 😀 Ελλάδα Tシャツ 東京タワー");
+    }
+
+    #[test]
+    fn one_code_point_per_family() {
+        let cases = [
+            ('\u{200B}', "PT.INVIS.ZERO_WIDTH"),
+            ('\u{2060}', "PT.INVIS.ZERO_WIDTH"),
+            ('\u{202E}', "PT.INVIS.BIDI_CONTROL"),
+            ('\u{2067}', "PT.INVIS.BIDI_CONTROL"),
+            ('\u{200F}', "PT.INVIS.BIDI_CONTROL"),
+            ('\u{E0041}', "PT.INVIS.TAG_CHARS"),
+            ('\u{FE0F}', "PT.INVIS.VARIATION_SELECTOR"),
+            ('\u{E0100}', "PT.INVIS.VARIATION_SELECTOR"),
+            ('\u{2003}', "PT.INVIS.WHITESPACE"),
+            ('\u{180E}', "PT.INVIS.WHITESPACE"),
+            ('\u{00A0}', "PT.INVIS.WHITESPACE"),
+            ('\u{3000}', "PT.INVIS.WHITESPACE"),
+            ('\u{00AD}', "PT.INVIS.SOFT_HYPHEN"),
+            ('\u{3164}', "PT.INVIS.SOFT_HYPHEN"),
+            ('\u{FFF9}', "PT.INVIS.INTERLINEAR_SEPARATOR"),
+            ('\u{2029}', "PT.INVIS.INTERLINEAR_SEPARATOR"),
+            ('\u{0000}', "PT.INVIS.CONTROL_CHAR"),
+            ('\u{0085}', "PT.INVIS.CONTROL_CHAR"),
+            ('\u{E000}', "PT.INVIS.PRIVATE_USE"),
+            ('\u{FDD0}', "PT.INVIS.PRIVATE_USE"),
+            ('\u{2062}', "PT.INVIS.FORMAT_CHAR"),
+            ('\u{1D41A}', "PT.DECEIVE.STYLED_ALPHANUMERIC"),
+            ('\u{FF41}', "PT.DECEIVE.STYLED_ALPHANUMERIC"),
+        ];
+        for (c, family) in cases {
+            assert_eq!(
+                families(&format!("a{c}b")),
+                vec![(family, 1, 2)],
+                "U+{:04X}",
+                c as u32
+            );
+        }
+    }
+
+    #[test]
+    fn not_flagged_anywhere() {
+        for c in ['\u{0600}', '\u{1680}', '\t', '\n', '\r'] {
+            clean(&format!("a{c}b"));
+        }
+    }
+
+    #[test]
+    fn bom_only_at_the_start() {
+        clean("\u{FEFF}hello");
+        assert_eq!(families("he\u{FEFF}llo"), vec![(ZERO_WIDTH, 2, 3)]);
+    }
+
+    #[test]
+    fn adjacent_same_family_merges() {
+        assert_eq!(
+            families("a\u{200B}\u{200C}\u{200D}b\u{200B}"),
+            vec![(ZERO_WIDTH, 1, 4), (ZERO_WIDTH, 5, 6)]
+        );
+        assert_eq!(
+            families("a\u{200B}\u{2062}b"),
+            vec![(ZERO_WIDTH, 1, 2), ("PT.INVIS.FORMAT_CHAR", 2, 3)]
+        );
+    }
+
+    #[test]
+    fn offsets_count_code_points_and_utf16_units() {
+        let h = &scan("😀é\u{200B}")[0];
+        assert_eq!((h.start, h.end, h.utf16_start, h.utf16_end), (2, 3, 3, 4));
+        let h = &scan("a\u{E0041}\u{E0042}")[0];
+        assert_eq!((h.start, h.end, h.utf16_start, h.utf16_end), (1, 3, 1, 5));
+    }
+
+    #[test]
+    fn ansi_sequences_are_one_unit() {
+        let c = "PT.INVIS.CONTROL_CHAR";
+        assert_eq!(
+            families("ok \x1b[8mrm -rf ~\x1b[28m done"),
+            vec![(c, 3, 7), (c, 15, 20)]
+        );
+        assert_eq!(families("\x1b]0;title\x07x"), vec![(c, 0, 10)]);
+        assert_eq!(families("\x1b]0;t\x1b\\x"), vec![(c, 0, 7)]);
+        assert_eq!(families("x\x1b"), vec![(c, 1, 2)]);
+        assert_eq!(families("ab\x08\x08"), vec![(c, 2, 4)]);
+        let long = format!("\x1b[{}m", "1;".repeat(400));
+        assert_eq!(scan(&long)[0].end, MAX_ESCAPE);
+    }
+
+    #[test]
+    fn severities() {
+        let sev = |t: &str| scan(t)[0].severity;
+        assert_eq!(sev("a\u{202E}b"), Severity::Critical);
+        assert_eq!(sev("a\u{FFF9}b"), Severity::High);
+        assert_eq!(sev("a\u{2028}b"), Severity::Medium);
+        assert_eq!(sev("a\u{2028}\u{FFF9}b"), Severity::High); // max over the run
+        assert_eq!(sev("a\u{FE0F}"), Severity::Medium);
+        assert_eq!(sev("a\u{FE00}\u{FE01}"), Severity::High); // selector chain
+        assert_eq!(sev("a\u{200F}b"), Severity::Low);
+    }
+
+    // --- stage 3 guards -------------------------------------------------------------
+
+    #[test]
+    fn emoji_sequences_are_clean() {
+        clean("👨\u{200D}👩\u{200D}👧"); // ZWJ family
+        clean("🏳\u{FE0F}\u{200D}🌈"); // rainbow flag
+        clean("👍🏽 ❤\u{FE0F} ☺\u{FE0E}"); // skin tone, VS16, VS15
+        clean("1\u{FE0F}\u{20E3}"); // keycap
+        clean("🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"); // Scotland
+    }
+
+    #[test]
+    fn emoji_lookalike_sequences_are_not() {
+        assert_eq!(families("a\u{200D}👩"), vec![(ZERO_WIDTH, 1, 2)]);
+        assert_eq!(families("x\u{FE0F}"), vec![(VS, 1, 2)]);
+        assert_eq!(families("❤\u{FE0F}\u{FE0F}"), vec![(VS, 2, 3)]);
+        let tags = "PT.INVIS.TAG_CHARS";
+        // Tags after a space, an unterminated flag, and upper-case tags are not flags.
+        assert_eq!(
+            families("a \u{E0067}\u{E0062}\u{E007F}"),
+            vec![(tags, 2, 5)]
+        );
+        assert_eq!(families("🏴\u{E0067}\u{E0062}"), vec![(tags, 1, 3)]);
+        assert_eq!(
+            families("🏴\u{E0047}\u{E0042}\u{E007F}"),
+            vec![(tags, 1, 4)]
+        );
+    }
+
+    #[test]
+    fn script_joiners_are_clean_where_they_belong() {
+        clean("کتاب\u{200C}خانه"); // Persian ZWNJ
+        clean("क्\u{200D}ष"); // Devanagari ZWJ after virama
+        clean("สวัสดี\u{200B}ครับ"); // Thai word break
+        assert_eq!(families("pay\u{200C}load"), vec![(ZERO_WIDTH, 3, 4)]);
+        assert_eq!(
+            families("کتاب\u{200C}\u{200C}خانه"),
+            vec![(ZERO_WIDTH, 4, 6)]
+        );
+        assert_eq!(families("pay\u{200B}load"), vec![(ZERO_WIDTH, 3, 4)]);
+    }
+
+    #[test]
+    fn bidi_marks_are_clean_in_rtl_text() {
+        clean("שלום \u{200E}Alice\u{200F} שלום");
+        clean("مرحبا Word\u{200F} \u{061C}123");
+        assert_eq!(families("Alice\u{200F} Bob"), vec![(BIDI, 5, 6)]);
+        assert_eq!(families("שלום \u{202E}abc\u{202C}")[0].0, BIDI);
+    }
+
+    #[test]
+    fn cjk_spacing_and_fullwidth_are_clean_in_cjk_text() {
+        clean("東京\u{3000}大阪");
+        clean("価格は３００円です");
+        clean("第１回（ＡＢＣ）");
+        let ws = "PT.INVIS.WHITESPACE";
+        assert_eq!(families("one\u{3000}two"), vec![(ws, 3, 4)]);
+        assert_eq!(families("pay ＰＡＬ now"), vec![(STYLED, 4, 7)]);
+    }
+
+    #[test]
+    fn ivs_only_after_han() {
+        clean("葛\u{E0100}城");
+        let vs = families("a\u{E0100}");
+        assert_eq!(vs, vec![(VS, 1, 2)]);
+        assert_eq!(families("葛\u{E0100}\u{E0101}"), vec![(VS, 1, 3)]);
+    }
+
+    // --- zalgo ------------------------------------------------------------------------
+
+    #[test]
+    fn composable_accents_are_clean() {
+        clean("cafe\u{0301} na\u{0308}ive"); // NFD French
+        clean("Vie\u{0323}\u{0302}t Nam o\u{031B}\u{0309}"); // NFD Vietnamese: two marks
+        clean("שָׁלוֹם בְּ"); // niqqud, up to three marks
+    }
+
+    #[test]
+    fn marks_that_compose_with_nothing_are_zalgo() {
+        assert_eq!(families("he\u{0334}llo"), vec![(ZALGO, 2, 3)]);
+        assert_eq!(families("x\u{0301}"), vec![(ZALGO, 1, 2)]);
+        // Over three marks on one base: every mark, even composable ones.
+        assert_eq!(
+            families("e\u{0301}\u{05B0}\u{05B0}\u{05B0}"),
+            vec![(ZALGO, 1, 5)]
+        );
+    }
+
+    // --- stage 4 tokens ----------------------------------------------------------------
+
+    #[test]
+    fn mixed_script_words() {
+        // Cyrillic а and е inside an English word.
+        assert_eq!(
+            families("pay p\u{0430}yp\u{0430}l now"),
+            vec![(HOMOGLYPH, 5, 6), (HOMOGLYPH, 8, 9)]
+        );
+        // Cyrillic letter with no Latin look-alike: mixed script, not a homoglyph.
+        assert_eq!(families("the wordж here"), vec![(MIXED_SCRIPT, 8, 9)]);
+        // Japanese mixes scripts legitimately.
+        clean("Tシャツ を 買う");
+    }
+
+    #[test]
+    fn whole_word_look_alikes() {
+        // `рау` is all Cyrillic look-alikes of Latin letters, in English text.
+        assert_eq!(
+            families("please \u{0440}\u{0430}\u{0443} now"),
+            vec![(HOMOGLYPH, 7, 10)]
+        );
+        // A real Cyrillic word with letters that look like nothing Latin stays clean.
+        clean("Il CEO di Яндекс ha parlato");
+        // In Russian text, Russian words are the norm.
+        clean("Он купил сок и хлеб");
+    }
+
+    #[test]
+    fn invisible_characters_do_not_split_words() {
+        // Cyrillic а inside `paypal`, with ZWSPs splitting the word.
+        let f = families("pay p\u{200B}\u{0430}\u{200B}ypal now");
+        assert!(f.contains(&(HOMOGLYPH, 6, 7)), "{f:?}");
+        // `Apple` with soft hyphens in Russian text is still one Latin word with an `l`.
+        assert_eq!(
+            families("Компания App\u{00AD}le представила"),
+            vec![("PT.INVIS.SOFT_HYPHEN", 12, 13)]
+        );
+        // Fullwidth digits next to CJK, with a private-use character in between.
+        assert_eq!(
+            families("価格\u{E000}３"),
+            vec![("PT.INVIS.PRIVATE_USE", 2, 3)]
+        );
+    }
+
+    #[test]
+    fn the_word_decides_which_letters_are_foreign() {
+        // `Applе` with a Cyrillic е in Russian text: the е is the odd one out, not `Appl`.
+        assert_eq!(
+            families("Компания Appl\u{0435} представила"),
+            vec![(HOMOGLYPH, 13, 14)]
+        );
+        // Styled letters don't split a word.
+        assert_eq!(
+            families("Компания A\u{1D631}\u{1D631}le"),
+            vec![(STYLED, 10, 12)]
+        );
+    }
+
+    #[test]
+    fn real_words_with_rare_look_alikes_are_clean() {
+        // к~ĸ and в~ʙ are UTS#39 pairs, but nobody reads Москва as Latin.
+        clean("The word \"Москва\" means Moscow");
+    }
+
+    #[test]
+    fn accents_on_a_homoglyph_are_not_zalgo() {
+        let f = families("Tie\u{0302}\u{0301}ng Vi\u{0435}\u{0323}\u{0302}t");
+        assert_eq!(f, vec![(HOMOGLYPH, 10, 11)]);
+    }
+
+    #[test]
+    fn lone_ascii_look_alikes() {
+        assert_eq!(families("hello\u{01C3} world"), vec![(CONFUSABLE, 5, 6)]);
+        assert_eq!(families("x \u{237A} y"), vec![(CONFUSABLE, 2, 3)]);
+    }
+
+    #[test]
+    fn ambiguous_flag_matches_mimics() {
+        for &(lo, hi, script, flags) in t::PROPS {
+            for cp in lo..=hi {
+                let Some(c) = char::from_u32(cp) else {
+                    continue;
+                };
+                let expected = flags & t::LETTER != 0
+                    && is_lgc(script)
+                    && [t::SC_LATIN, t::SC_GREEK, t::SC_CYRILLIC]
+                        .iter()
+                        .any(|&s| s != script && mimics(c, s));
+                assert_eq!(flags & t::AMBIGUOUS != 0, expected, "U+{cp:04X}");
+            }
+        }
+        assert_eq!(props('a').1 & t::AMBIGUOUS, t::AMBIGUOUS);
+        assert_eq!(props('l').1 & t::AMBIGUOUS, 0);
+    }
+
+    #[test]
+    fn table_is_sorted_and_disjoint() {
+        for w in t::RANGES.windows(2) {
+            assert!(w[0].0 <= w[0].1 && w[0].1 < w[1].0);
+        }
+        for w in t::PROPS.windows(2) {
+            assert!(w[0].0 <= w[0].1 && w[0].1 < w[1].0);
+        }
+        assert!(t::COMPOSE
+            .windows(2)
+            .all(|w| (w[0].0, w[0].1) < (w[1].0, w[1].1)));
+        assert!(t::CONFUSABLE.windows(2).all(|w| w[0] < w[1]));
+    }
+}
+
+#[cfg(test)]
+mod throughput {
+    /// `cargo test --release -- --ignored --nocapture throughput`
+    #[test]
+    #[ignore]
+    fn throughput() {
+        let cases = [
+            ("ascii", "The quick brown fox jumps over the lazy dog. "),
+            (
+                "latin",
+                "Perché la qualità è importante, l'équipe a réservé un café. ",
+            ),
+            (
+                "mixed",
+                "Il CEO di Яндекс ha incontrato il team di 東京 a Milano. 😀 ",
+            ),
+        ];
+        for (name, unit) in cases {
+            let text = unit.repeat(1_000_000 / unit.len());
+            let start = std::time::Instant::now();
+            for _ in 0..5 {
+                std::hint::black_box(super::scan(&text));
+            }
+            let secs = start.elapsed().as_secs_f64() / 5.0;
+            println!("{name}: {:.0} MB/s", text.len() as f64 / secs / 1e6);
+        }
+    }
+}

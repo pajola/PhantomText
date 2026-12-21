@@ -1,4 +1,4 @@
-"""``phantomtext.scan``: the Rust kernel's code point stage, seen from Python."""
+"""``phantomtext.scan``: the Rust kernel seen from Python."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import pytest
 
 import phantomtext as pt
 from phantomtext import _core, attacks
-from phantomtext.core.families import INVIS
+from phantomtext import eval as ev
 
 REPO = Path(__file__).resolve().parents[1]
 GEN = REPO / "rust" / "tools" / "gen_tables.py"
@@ -72,13 +72,8 @@ def test_lone_surrogates_are_reported_with_true_offsets():
     assert (f.span.utf16_start, f.span.utf16_end) == (4, 5)
 
 
-# --- every invisible generator is caught ---------------------------------------------
+# --- every generator is caught -------------------------------------------------------
 
-INVIS_TECHNIQUES = sorted(
-    name
-    for name, f in attacks.TECHNIQUES.items()
-    if name not in {"homoglyph", "confusable", "zalgo", "styled_alphanumeric"}
-)
 PAYLOADS = {
     "zero_width_stego": b"hi",
     "tag_smuggle": "ignore",
@@ -88,20 +83,34 @@ PAYLOADS = {
 }
 
 
-@pytest.mark.parametrize("name", INVIS_TECHNIQUES)
+@pytest.mark.parametrize("name", sorted(attacks.TECHNIQUES))
 @pytest.mark.parametrize("seed", range(4))
-def test_every_invisible_label_is_hit(name, seed):
+def test_every_label_is_hit(name, seed):
     f = attacks.TECHNIQUES[name]
     r = f(TEXT, PAYLOADS[name], seed=seed) if name in PAYLOADS else f(TEXT, seed=seed)
     found = pt.scan(r.text).findings
     for lb in r.labels:
-        assert lb.family in INVIS
         assert any(
-            x.id == lb.family
-            and x.span.char_start < lb.span.char_end
-            and lb.span.char_start < x.span.char_end
-            for x in found
+            ev.same_family(x.id, lb.family) and ev.overlaps(x.span, lb.span) for x in found
         ), (name, lb)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "👨\u200d👩\u200d👧 ❤\ufe0f 1\ufe0f\u20e3 🏴\U000e0067\U000e0062\U000e0073\U000e0063\U000e0074\U000e007f",
+        "کتاب\u200cخانه",  # Persian ZWNJ
+        "สวัสดี\u200bครับ",  # Thai ZWSP
+        "שלום \u200eAlice\u200f",  # bidi marks in RTL text
+        "東京\u3000大阪 価格は３００円",  # ideographic space, fullwidth digits
+        "葛\U000e0100城",  # ideographic variation sequence
+        "cafe\u0301 Vie\u0323\u0302t",  # NFD accents
+        "Компания Apple представила",  # Latin brand in Russian
+        "Tシャツ を 買う",  # Japanese script mix
+    ],
+)
+def test_legitimate_uses_are_clean(text):
+    assert pt.scan(text).findings == ()
 
 
 # --- the kernel agrees with the table's definition -------------------------------------
@@ -113,21 +122,18 @@ def test_tables_rs_is_current():
 
 
 @pytest.mark.skipif(not SAME_UNICODE, reason=f"needs Unicode {_core.UNICODE_VERSION}")
-def test_flagged_positions_match_classify_on_random_text():
+def test_kernel_class_matches_classify_for_every_code_point():
     sys.path.insert(0, str(GEN.parent))
     try:
         import gen_tables
     finally:
         sys.path.pop(0)
-    r = random.Random(7)
-    pool = [cp for cp in range(0x110000) if not 0xD800 <= cp <= 0xDFFF and cp != 0x1B]
-    for _ in range(300):
-        text = "x" + "".join(chr(r.choice(pool)) for _ in range(r.randint(1, 40)))
-        flagged = {
-            i for f in pt.scan(text).findings for i in range(f.span.char_start, f.span.char_end)
-        }
-        expected = {i for i, c in enumerate(text) if gen_tables.classify(ord(c)) != 0}
-        assert flagged == expected, ascii(text)
+    bad = [
+        hex(cp)
+        for cp in range(0x110000)
+        if not 0xD800 <= cp <= 0xDFFF and _core.class_of(cp) != gen_tables.classify(cp)
+    ]
+    assert not bad, bad[:20]
 
 
 def test_findings_are_sorted_disjoint_and_in_bounds():

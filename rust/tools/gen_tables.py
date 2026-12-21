@@ -1,7 +1,13 @@
-"""Generate ``rust/src/tables.rs``: the per-code-point class table (V1-PLAN §3a stage 2).
+"""Generate ``rust/src/tables.rs``: the Unicode tables the kernel reads (V1-PLAN §3a).
 
-Classes follow V1-PLAN §4. The Unicode data comes from this interpreter's ``unicodedata``, pinned to
-:data:`UNICODE_VERSION` so the output is reproducible::
+- ``RANGES``: one class per code point for stage 2 (families from V1-PLAN §4).
+- ``PROPS``: script and letter/mark/emoji flags per code point, for stages 3-4.
+- ``COMPOSE``: canonical pairs (base, mark) -> composite, to tell accents from Zalgo.
+- ``CONFUSABLE``: UTS#39 intentional confusable pairs plus TAXONOMY's homoglyph pairs, both ways.
+
+General category, decompositions and NFC come from this interpreter's ``unicodedata``, pinned to
+:data:`UNICODE_VERSION`. Script and emoji properties come from the vendored files in
+``rust/data/ucd/`` (Python has neither). The output is reproducible::
 
     python3.14 rust/tools/gen_tables.py           # rewrite rust/src/tables.rs
     python3.14 rust/tools/gen_tables.py --check   # exit 1 if it is stale
@@ -14,7 +20,10 @@ import unicodedata
 from pathlib import Path
 
 UNICODE_VERSION = "16.0.0"
-OUT = Path(__file__).resolve().parents[1] / "src" / "tables.rs"
+RUST = Path(__file__).resolve().parents[1]
+OUT = RUST / "src" / "tables.rs"
+UCD = RUST / "data" / "ucd"
+INTENTIONAL = RUST.parent / "src" / "phantomtext" / "data" / "intentional.txt"
 
 # Class IDs. ``rust/src/lib.rs`` maps each to a family and a default severity.
 CLASSES = (
@@ -30,13 +39,17 @@ CLASSES = (
     "CONTROL",
     "PRIVATE_USE",
     "FORMAT",
+    "BIDI_MARK",
+    "STYLED",
+    "FULLWIDTH_ALNUM",
 )
 C = {name: i for i, name in enumerate(CLASSES)}
 
 ZERO_WIDTH = {0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF}
 BIDI_CONTROL = {*range(0x202A, 0x202F), *range(0x2066, 0x206A)}
-# LRM, RLM, ALM: legitimate in mixed-direction text; judged in context (M2b), not here.
+# LRM, RLM, ALM: legitimate in mixed-direction text; the kernel judges them in context.
 BIDI_MARKS = {0x200E, 0x200F, 0x061C}
+FULLWIDTH_ALNUM = {*range(0xFF10, 0xFF1A), *range(0xFF21, 0xFF3B), *range(0xFF41, 0xFF5B)}
 SOFT_HYPHEN = {0x00AD, 0x034F, 0x115F, 0x1160, 0x3164, 0xFFA0}
 # Prepended concatenation marks (Arabic number signs, Syriac abbreviation, Kaithi/Kirat number
 # signs): Cf, but they render visibly over the digits that follow.
@@ -46,8 +59,14 @@ VISIBLE_SPACES = {0x0020, 0x1680}  # ASCII space; Ogham space mark renders as a 
 
 
 def classify(cp: int) -> int:
-    if cp in LAYOUT or cp in BIDI_MARKS or cp in PREPENDED_MARKS:
+    if cp in LAYOUT or cp in PREPENDED_MARKS:
         return C["NONE"]
+    if cp in BIDI_MARKS:
+        return C["BIDI_MARK"]
+    if cp in FULLWIDTH_ALNUM:
+        return C["FULLWIDTH_ALNUM"]
+    if unicodedata.decomposition(chr(cp)).startswith("<font>"):
+        return C["STYLED"]
     if cp in ZERO_WIDTH:
         return C["ZERO_WIDTH"]
     if cp in BIDI_CONTROL:
@@ -74,6 +93,120 @@ def classify(cp: int) -> int:
     return C["NONE"]
 
 
+# --- properties -------------------------------------------------------------------
+
+# LOOK_ALIKE: in CONFUSABLE. AMBIGUOUS: a Latin/Greek/Cyrillic letter that mimics a letter of one
+# of the other two (an ASCII letter, for Latin) -- it can't tell which script a text is in.
+FLAGS = (
+    "LETTER", "MARK", "NONSPACING", "EXT_PICT", "EMOJI", "EMOJI_MODIFIER", "LOOK_ALIKE", "AMBIGUOUS"
+)  # fmt: skip
+LGC = ("Latin", "Greek", "Cyrillic")
+F = {name: 1 << i for i, name in enumerate(FLAGS)}
+EMOJI_PROPS = {
+    "Extended_Pictographic": F["EXT_PICT"],
+    "Emoji": F["EMOJI"],
+    "Emoji_Modifier": F["EMOJI_MODIFIER"],
+}
+
+
+def _ucd(name: str) -> list[tuple[int, int, str]]:
+    rows = []
+    for line in (UCD / name).read_text("utf-8").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        cps, value = (x.strip() for x in line.split(";"))
+        lo, _, hi = cps.partition("..")
+        rows.append((int(lo, 16), int(hi or lo, 16), value))
+    return rows
+
+
+def scripts() -> tuple[list[str], dict[int, int]]:
+    """Script names (index 0 is Unknown) and the script index of every listed code point."""
+    rows = _ucd("Scripts.txt")
+    names = ["Unknown", *sorted({v for *_, v in rows})]
+    index = {n: i for i, n in enumerate(names)}
+    by_cp = {cp: index[v] for lo, hi, v in rows for cp in range(lo, hi + 1)}
+    return names, by_cp
+
+
+def props() -> tuple[list[str], list[tuple[int, int, int, int]]]:
+    names, script = scripts()
+    emoji = [0] * 0x110000
+    for lo, hi, v in _ucd("emoji-data.txt"):
+        for cp in range(lo, hi + 1):
+            emoji[cp] |= EMOJI_PROPS.get(v, 0)
+    look_alikes: dict[int, list[int]] = {}
+    for a, b in confusables():
+        look_alikes.setdefault(a, []).append(b)
+
+    def name(cp: int) -> str:
+        return names[script.get(cp, 0)]
+
+    def ambiguous(cp: int) -> bool:
+        return name(cp) in LGC and any(
+            name(d) in LGC and name(d) != name(cp) and (name(d) != "Latin" or d < 0x80)
+            for d in look_alikes.get(cp, ())
+        )
+
+    out: list[tuple[int, int, int, int]] = []
+    for cp in range(0x110000):
+        cat = unicodedata.category(chr(cp))
+        flags = emoji[cp]
+        if cat[0] == "L":
+            flags |= F["LETTER"]
+        if cat[0] == "M":
+            flags |= F["MARK"] | (F["NONSPACING"] if cat in ("Mn", "Me") else 0)
+        if cp in look_alikes:
+            flags |= F["LOOK_ALIKE"] | (F["AMBIGUOUS"] if cat[0] == "L" and ambiguous(cp) else 0)
+        sc = script.get(cp, 0)
+        if sc == 0 and flags == 0:
+            continue
+        if out and out[-1][1] == cp - 1 and out[-1][2:] == (sc, flags):
+            out[-1] = (out[-1][0], cp, sc, flags)
+        else:
+            out.append((cp, cp, sc, flags))
+    return names, out
+
+
+def compositions() -> list[tuple[int, int, int]]:
+    out = []
+    for cp in range(0x110000):
+        d = unicodedata.decomposition(chr(cp))
+        if not d or d.startswith("<"):
+            continue
+        parts = [int(x, 16) for x in d.split()]
+        if len(parts) == 2 and unicodedata.normalize("NFC", chr(parts[0]) + chr(parts[1])) == chr(
+            cp
+        ):
+            out.append((parts[0], parts[1], cp))
+    return sorted(out)
+
+
+# TAXONOMY.md, PT.DECEIVE.HOMOGLYPH: the Cyrillic/Greek letters it names as look-alikes of Latin.
+# UTS#39 intentional.txt lists only some of them (it has Greek Ο for O, but not Cyrillic О).
+TAXONOMY_HOMOGLYPHS = (
+    "aа eе oо pр cс xх yу iі sѕ jј "
+    "AА BВ EЕ KК MМ HН OО PР CС TТ XХ "
+    "oο vν pρ uυ iι kκ "
+    "AΑ BΒ EΕ ZΖ HΗ IΙ KΚ MΜ NΝ OΟ PΡ TΤ YΥ XΧ"
+)
+
+
+def confusables() -> list[tuple[int, int]]:
+    pairs = {(ord(a), ord(b)) for a, b in TAXONOMY_HOMOGLYPHS.split()}
+    pairs |= {(b, a) for a, b in pairs}
+    for line in INTENTIONAL.read_text("utf-8-sig").splitlines():
+        fields = line.split("#", 1)[0].split(";")
+        if len(fields) != 2:
+            continue
+        a, b = fields[0].split(), fields[1].split()
+        if len(a) == len(b) == 1:
+            x, y = int(a[0], 16), int(b[0], 16)
+            pairs |= {(x, y), (y, x)}
+    return sorted(pairs)
+
+
 def ranges() -> list[tuple[int, int, int]]:
     out: list[tuple[int, int, int]] = []
     for cp in range(0x110000):
@@ -87,27 +220,56 @@ def ranges() -> list[tuple[int, int, int]]:
     return out
 
 
+def _ascii(rows: list[tuple[int, int, int, int]], cp: int) -> tuple[int, int]:
+    return next(((sc, fl) for lo, hi, sc, fl in rows if lo <= cp <= hi), (0, 0))
+
+
+def _const(name: str) -> str:
+    return "SC_" + name.upper()
+
+
 def render() -> str:
     table = ranges()
-    bits = [0] * 1024
-    for lo, hi, _ in table:
-        for cp in range(lo, min(hi, 0xFFFF) + 1):
-            bits[cp >> 6] |= 1 << (cp & 63)
+    script_names, prop_rows = props()
     lines = [
         "// @generated by rust/tools/gen_tables.py. Do not edit.",
+        "#![allow(dead_code)]",
         "",
         f'pub const UNICODE_VERSION: &str = "{UNICODE_VERSION}";',
         "",
         *(f"pub const {name}: u8 = {i};" for i, name in enumerate(CLASSES)),
         "",
+        *(f"pub const {name}: u8 = {bit};" for name, bit in F.items()),
+        "",
+        *(f"pub const {_const(n)}: u8 = {i};" for i, n in enumerate(script_names)),
+        "",
+        "pub static SCRIPT_NAMES: &[&str] = &[",
+        *(f'    "{n}",' for n in script_names),
+        "];",
+        "",
+        "/// `(script, flags)` of each ASCII code point.",
+        "pub static ASCII_PROPS: [(u8, u8); 128] = [",
+        *(f"    ({_ascii(prop_rows, cp)[0]}, {_ascii(prop_rows, cp)[1]})," for cp in range(128)),
+        "];",
+        "",
+        "/// `(first, last, script, flags)`, sorted and disjoint. Unlisted: `(SC_UNKNOWN, 0)`.",
+        "pub static PROPS: &[(u32, u32, u8, u8)] = &[",
+        *(f"    (0x{lo:04X}, 0x{hi:04X}, {sc}, {fl})," for lo, hi, sc, fl in prop_rows),
+        "];",
+        "",
+        "/// `(base, mark, composite)`, sorted: canonical compositions NFC performs.",
+        "pub static COMPOSE: &[(u32, u32, u32)] = &[",
+        *(f"    (0x{b:04X}, 0x{m:04X}, 0x{c:04X})," for b, m, c in compositions()),
+        "];",
+        "",
+        "/// `(code point, look-alike)`, sorted: UTS#39 intentional + TAXONOMY homoglyphs.",
+        "pub static CONFUSABLE: &[(u32, u32)] = &[",
+        *(f"    (0x{a:04X}, 0x{b:04X})," for a, b in confusables()),
+        "];",
+        "",
         "/// `(first, last, class)`, sorted and disjoint. Code points not listed are `NONE`.",
         "pub static RANGES: &[(u32, u32, u8)] = &[",
         *(f"    (0x{lo:04X}, 0x{hi:04X}, {CLASSES[c]})," for lo, hi, c in table),
-        "];",
-        "",
-        "/// Bit `cp & 63` of word `cp >> 6` is set when BMP code point `cp` is in [`RANGES`].",
-        "pub static BMP_BITS: [u64; 1024] = [",
-        *(f"    0x{w:016X}," for w in bits),
         "];",
         "",
     ]

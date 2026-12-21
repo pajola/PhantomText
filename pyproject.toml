@@ -61,6 +61,10 @@ module-name = "phantomtext._core"
 python-source = "src"
 features = ["python", "pyo3/extension-module"]
 
+[tool.uv]
+# Rebuild the extension when the Rust sources change, not only pyproject.toml.
+cache-keys = [{ file = "pyproject.toml" }, { file = "rust/Cargo.toml" }, { file = "rust/src/**/*.rs" }]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
