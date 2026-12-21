@@ -286,8 +286,8 @@ def extract_docx(data: bytes) -> DocxExtracted:
 def _document_finding(start: int, end: int, text: str, why: Hidden) -> Finding:
     text = " ".join(text.split())
     severity = why.severity or BASE_SEVERITY[why.family]
-    if word_count(text) >= SENTENCE_WORDS:
-        severity = _raised(severity)
+    if why.severity is None and word_count(text) >= SENTENCE_WORDS:
+        severity = _raised(severity)  # a legitimate pattern (an OCR layer) keeps its level
     shown = text if len(text) <= 120 else text[:120] + "..."
     part, _, para = why.node.partition("#")
     return Finding(

@@ -11,13 +11,21 @@ from ..core.report import Report
 from ..policy import Policy
 from .docx import scan_docx
 from .html import scan_html
+from .pdf import scan_pdf
 
 __all__ = ["BINARY", "FORMATS", "scan_file", "scan_source"]
 
 #: File suffix -> format name.
-FORMATS = {".txt": "text", ".md": "text", ".html": "html", ".htm": "html", ".docx": "docx"}
+FORMATS = {
+    ".txt": "text",
+    ".md": "text",
+    ".html": "html",
+    ".htm": "html",
+    ".docx": "docx",
+    ".pdf": "pdf",
+}
 #: Formats read as bytes rather than text.
-BINARY = frozenset({"docx"})
+BINARY = frozenset({"docx", "pdf"})
 
 
 def scan_source(
@@ -28,11 +36,12 @@ def scan_source(
     languages: Iterable[str] | None = None,
 ) -> Report:
     """Scan a document already read, as ``format``: ``str`` for ``"text"``/``"html"``, ``bytes`` for
-    ``"docx"``."""
+    ``"docx"`` and ``"pdf"``."""
     if format in BINARY:
         if not isinstance(source, bytes):
             raise TypeError(f"{format} takes bytes, not {type(source).__name__}")
-        return scan_docx(source, policy=policy, languages=languages)
+        scanner = scan_pdf if format == "pdf" else scan_docx
+        return scanner(source, policy=policy, languages=languages)
     if not isinstance(source, str):
         raise TypeError(f"{format} takes str, not {type(source).__name__}")
     if format == "text":

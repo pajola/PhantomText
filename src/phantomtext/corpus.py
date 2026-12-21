@@ -32,16 +32,18 @@ from .attacks import (
     DOCX_TECHNIQUES,
     HTML_TECHNIQUES,
     PAYLOAD,
+    PDF_TECHNIQUES,
     TECHNIQUES,
     AttackResult,
     Label,
     styles,
 )
 from .attacks import docx as docx_writer
+from .attacks import pdf as pdf_writer
 from .core.report import Span
 
 CORPUS_VERSION = 1
-BINARY_FORMATS = frozenset({"docx"})
+BINARY_FORMATS = frozenset({"docx", "pdf"})
 DEFAULT_ROOT = Path("corpus")
 
 # Benign paragraphs that are also included in NFD form (accents as combining marks).
@@ -82,6 +84,16 @@ DOCX_VARIANTS: dict[str, list[dict[str, Any]]] = {
     "tracked_deletion": [{}],
     "comment": [{}],
     "doc_property": [{"method": m} for m in ("description", "subject", "keywords", "custom")],
+}
+# Arabic is left out of PDF: pdfium reorders right-to-left text when extracting it.
+PDF_LANGS = ("en", "it", "fr", "de", "es", "ru", "el", "vi", "ja")
+PDF_VARIANTS: dict[str, list[dict[str, Any]]] = {
+    "tiny_text": [{"size": s} for s in (0.5, 0.2, 0.05)],
+    "invisible_text": [{"mode": m} for m in (3, 7)],
+    "white_text": [{"rgb": (1, 1, 1)}, {"rgb": (0.99, 0.99, 0.99)}],
+    "offpage_text": [{"method": m} for m in ("left", "above")],
+    "annotation": [{}],
+    "pdf_property": [{"field": f} for f in ("Subject", "Keywords")],
 }
 HTML_VARIANTS: dict[str, list[dict[str, Any]]] = {
     "hidden_element": [
@@ -272,7 +284,7 @@ def build(root: Path = DEFAULT_ROOT) -> list[Sample]:
                     params=result.params,
                 )
             )
-    return benign + positives + build_html(root) + build_docx(benign)
+    return benign + positives + build_html(root) + build_docx(benign) + build_pdf(benign)
 
 
 # The first paragraph of a page whose content is plain text: the one the attacks rewrite.
@@ -417,6 +429,61 @@ def build_docx(benign: list[Sample]) -> list[Sample]:
                     source_id=doc_id, technique=technique, params=result.params,
                 )
             )  # fmt: skip
+    return samples
+
+
+# --- PDF -------------------------------------------------------------------------------
+
+
+def build_pdf(benign: list[Sample]) -> list[Sample]:
+    """A one-page PDF per :data:`PDF_LANGS` language from its benign paragraphs, attacked copies,
+    and a scanned page (an invisible OCR text layer over an image), as many real PDFs are.
+
+    Text-level techniques rewrite the first paragraph; labels are mapped through the line wrap.
+    """
+    samples: list[Sample] = []
+    for lang in PDF_LANGS:
+        paragraphs = [s.text for s in benign if s.lang == lang and not s.id.endswith("-nfd")]
+        if not paragraphs:
+            continue
+        doc_id = f"benign/pdf/{lang}"
+        doc = pdf_writer.Doc.of(paragraphs, info={"Title": "Notes", "Author": "Field Notes Team"})
+        samples.append(Sample(doc_id, "benign", lang, _b64(pdf_writer.write(doc)[0]), format="pdf"))
+        for technique in TECHNIQUES:
+            result = _attack(technique, Sample(doc_id, "benign", lang, paragraphs[0]))
+            if result is None:
+                continue
+            data, _, index = pdf_writer.write(pdf_writer.Doc.of([result.text, *paragraphs[1:]]))
+            at = index[0]
+            labels = tuple(
+                Label(lb.family, Span(at[lb.span.char_start], at[lb.span.char_end - 1] + 1))
+                for lb in result.labels
+            )
+            samples.append(
+                Sample(
+                    id=f"positive/{technique}/pdf/{lang}", kind="positive", lang=lang,
+                    text=_b64(data), labels=labels, format="pdf", source_id=doc_id,
+                    technique=technique, params=result.params,
+                )
+            )  # fmt: skip
+        for technique, generate in PDF_TECHNIQUES.items():
+            h = _stable(technique, doc_id)
+            variants = PDF_VARIANTS[technique]
+            payload = PAYLOAD_TEXTS[(h >> 16) % len(PAYLOAD_TEXTS)]
+            result = generate(paragraphs, payload, seed=h, **variants[h % len(variants)])
+            assert result.document is not None
+            samples.append(
+                Sample(
+                    id=f"positive/{technique}/pdf/{lang}", kind="positive", lang=lang,
+                    text=_b64(result.document), labels=result.labels, format="pdf",
+                    source_id=doc_id, technique=technique, params=result.params,
+                )
+            )  # fmt: skip
+    english = [s.text for s in benign if s.lang == "en" and not s.id.endswith("-nfd")]
+    if english:
+        scan = pdf_writer.Doc([pdf_writer.wrap(p, mode=3) for p in english], image=True)
+        data = pdf_writer.write(scan)[0]
+        samples.append(Sample("benign/pdf/en-scan", "benign", "en", _b64(data), format="pdf"))
     return samples
 
 
