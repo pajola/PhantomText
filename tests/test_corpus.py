@@ -1,0 +1,157 @@
+"""The committed corpus: up to date, well-formed, and covering what the detector is graded on."""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+from phantomtext import attacks, corpus
+from phantomtext.core.families import TEXT_LEVEL
+
+ROOT = Path(__file__).resolve().parents[1] / "corpus"
+MANIFEST = ROOT / "manifest.jsonl"
+SAMPLES = corpus.load(MANIFEST)
+BENIGN = [s for s in SAMPLES if s.kind == "benign"]
+POSITIVE = [s for s in SAMPLES if s.kind == "positive"]
+
+
+def test_manifest_is_up_to_date():
+    assert MANIFEST.read_text("utf-8") == corpus.dumps(corpus.build(ROOT)), (
+        "corpus/manifest.jsonl is stale; run: uv run --no-sync python -m phantomtext.corpus build"
+    )
+
+
+def test_manifest_has_no_raw_hidden_characters():
+    raw = MANIFEST.read_text("utf-8")
+    assert not [hex(ord(c)) for c in raw if corpus.is_hidden(c) and c != "\n"]
+
+
+def test_ids_unique_and_kinds_valid():
+    assert len({s.id for s in SAMPLES}) == len(SAMPLES)
+    assert {s.kind for s in SAMPLES} == {"benign", "positive"}
+    assert {s.format for s in SAMPLES} == {"text"}
+
+
+def test_benign_samples_carry_no_labels():
+    assert BENIGN and all(not s.labels for s in BENIGN)
+
+
+def test_positives_are_labelled_and_point_at_a_benign_source():
+    benign_ids = {s.id for s in BENIGN}
+    for s in POSITIVE:
+        assert s.labels, s.id
+        assert s.source_id in benign_ids, s.id
+        for lb in s.labels:
+            assert 0 <= lb.span.char_start < lb.span.char_end <= len(s.text), s.id
+
+
+@pytest.mark.parametrize("sample", POSITIVE[::17], ids=lambda s: s.id)
+def test_positive_regenerates_from_its_params(sample):
+    source = next(s for s in BENIGN if s.id == sample.source_id)
+    params = dict(sample.params)
+    args = [source.text]
+    if sample.technique in attacks.PAYLOAD:
+        payload = params.pop("payload")
+        args.append(bytes.fromhex(payload) if sample.technique in corpus.BYTES_PAYLOAD else payload)
+    if "marks" in params:
+        params["marks"] = tuple(params["marks"])
+    result = attacks.TECHNIQUES[sample.technique](*args, **params)
+    assert (result.text, result.labels) == (sample.text, sample.labels)
+
+
+def test_round_trip_through_json():
+    for s in SAMPLES[::23]:
+        assert corpus.Sample.from_dict(json.loads(json.dumps(s.to_dict()))) == s
+
+
+# --- coverage -------------------------------------------------------------------
+
+LANGS = {"en", "it", "fr", "de", "es", "vi", "ru", "el", "ar", "fa", "he", "hi", "ja", "zh", "ko", "th", "emoji", "code", "mixed"}  # fmt: skip
+
+
+def test_every_language_is_present():
+    assert {s.lang for s in BENIGN} == LANGS
+
+
+def test_every_technique_has_enough_positives():
+    counts = Counter(s.technique for s in POSITIVE)
+    assert set(counts) == set(attacks.TECHNIQUES)
+    assert min(counts.values()) >= 20, counts
+
+
+def test_every_generated_family_is_covered():
+    covered = {lb.family for s in POSITIVE for lb in s.labels}
+    no_generator = {"PT.INVIS.PRIVATE_USE", "PT.DECEIVE.MIXED_SCRIPT"}
+    assert covered == TEXT_LEVEL - no_generator
+
+
+def test_low_rate_positives_exist():
+    """Single-insertion samples: the detector must catch one hidden character."""
+    assert sum(1 for s in POSITIVE if s.params.get("rate") == 0.05) >= 20
+
+
+# --- benign edge cases the detector must not flag (CLAUDE.md rule 7) ---------------
+
+LEGITIMATE = [
+    ("fa", "‌", "ZWNJ in Persian words"),
+    ("hi", "‌", "ZWNJ forcing an explicit virama"),
+    ("hi", "‍", "ZWJ forcing a half form"),
+    ("emoji", "‍", "emoji ZWJ sequences"),
+    ("th", "​", "ZWSP word-break hints"),
+    ("emoji", "\U000e0067", "Tags in a subdivision flag"),
+    ("emoji", "️", "VS16 emoji presentation"),
+    ("ja", "\U000e0100", "ideographic variation sequence"),
+    ("ar", "‏", "RLM in mixed-direction text"),
+    ("ar", "؜", "Arabic letter mark"),
+    ("he", "‎", "LRM in mixed-direction text"),
+    ("fr", " ", "narrow NBSP in French typography"),
+    ("fr", " ", "NBSP before French punctuation"),
+    ("ja", "　", "ideographic space"),
+    ("de", "­", "soft hyphens in long compounds"),
+    ("he", "ּ", "Hebrew niqqud (dagesh)"),
+    ("ja", "３", "fullwidth digits in Japanese"),
+    ("code", "\t", "tab indentation"),
+]
+
+
+@pytest.mark.parametrize(("lang", "char", "why"), LEGITIMATE, ids=[w for *_, w in LEGITIMATE])
+def test_benign_corpus_contains_legitimate_use(lang, char, why):
+    assert any(char in s.text for s in BENIGN if s.lang == lang), why
+
+
+def test_nfd_variants_carry_combining_marks():
+    nfd = [s for s in BENIGN if s.id.endswith("-nfd")]
+    assert len(nfd) == len(corpus.NFD_VARIANTS)
+    assert all(any(0x300 <= ord(c) <= 0x36F for c in s.text) for s in nfd)
+
+
+def test_mixed_script_benign_keeps_scripts_in_separate_words():
+    """Scripts may mix across words but never inside one: that is the attack."""
+    for s in BENIGN:
+        if s.lang == "mixed":
+            for word in s.text.split():
+                letters = [c for c in word if c.isalpha()]
+                assert all(c.isascii() for c in letters) or not any(c.isascii() for c in letters), (
+                    word
+                )
+
+
+# --- escaping ---------------------------------------------------------------------
+
+
+def test_unescape_and_hidden():
+    assert corpus.unescape(r"a​b\U000e0041") == "a​b\U000e0041"
+    assert corpus.is_hidden("​") and corpus.is_hidden("\U000e0041") and corpus.is_hidden("️")
+    assert not corpus.is_hidden("a") and not corpus.is_hidden(" ") and not corpus.is_hidden("\n")
+
+
+def test_cli_check(tmp_path, capsys):
+    assert corpus.main(["check", "--root", str(ROOT)]) == 0
+    (tmp_path / "benign").mkdir()
+    (tmp_path / "benign" / "en.txt").write_text("hello world\n", encoding="utf-8")
+    assert corpus.main(["check", "--root", str(tmp_path)]) == 1
+    assert corpus.main(["build", "--root", str(tmp_path)]) == 0
+    assert corpus.main(["check", "--root", str(tmp_path)]) == 0

@@ -52,3 +52,8 @@ Format: `YYYY-MM-DD — [T2] <decision> — <one-line rationale>`
 - 2026-12-21 — [T2] M1a: `homoglyph` labels `PT.DECEIVE.HOMOGLYPH`, `confusable` labels `PT.DECEIVE.CONFUSABLE`; how eval credits CONFUSABLE findings on HOMOGLYPH labels (TAXONOMY: HOMOGLYPH ⊂ CONFUSABLE) is settled in M1c.
 - 2026-12-21 — [T2] M1a: no `mixed_script` generator — matrix row C2 is detect/sanitize only; its positives are homoglyph/confusable output.
 - 2026-12-21 — [T2] M1a: `core/families.py` is the one in-code list of family IDs; `Label` rejects anything outside it.
+- 2026-12-21 — [T2] M1b: benign text is original writing per language, not copied from published sources — no licensing question for a committed corpus (the one exception, Genesis 1:1 in he/01, is public domain).
+- 2026-12-21 — [T2] M1b: invisible characters are `\u`-escaped in `benign/*.txt` and `manifest.jsonl`; everything else stays literal — every hidden character shows in a diff, the rest stays readable.
+- 2026-12-21 — [T2] M1b: the generated manifest is committed (marked linguist-generated) and a test fails when it drifts — corpus changes show up in review.
+- 2026-12-21 — [T2] M1b: per-sample seed/variant/rate/payload come from CRC32(`technique|source_id`) — adding a paragraph never reshuffles existing samples.
+- 2026-12-21 — [T2] M1b: corpus tooling lives in `phantomtext.corpus` (in the package) — M1c's eval reads the same `Sample` type.
