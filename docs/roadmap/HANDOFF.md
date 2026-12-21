@@ -10,23 +10,23 @@ is right — correct this file first, say so, then continue.
 
 ## Current position *(verified 2026-12-21)*
 - **Plan:** `V1-PLAN.md`, milestones M0–M5 (ADR-015). Seasons/arcs in `ROADMAP.md` are superseded.
-- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2a (#19), M2b (#20) merged; M2c on `m2/languages`, PR open.
+- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2a–c (#19–#21) merged; M2 leftovers (payload decoding, bidi balance) on `m2/payload-bidi`, PR open. M2d left.
 - **Next release target:** 0.3.0 (end of M2). 0.2.0a2 was skipped by choice.
-- **Review queue:** 1 (M2c) — at cap.
+- **Review queue:** 1 (M2 leftovers) — at cap.
 
 ## >>> START HERE (next session)
 1. Step 0 verification (`CLAUDE.md`). Rust is needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
-2. If the M2c PR is still open, don't start new M2 code (review cap). Make the review cheap instead.
-3. Otherwise, the unblocked task is **M2 leftovers** (no maintainer input needed): payload decoding as a
-   severity booster (§3a stage 5: tags → ASCII, VS → bytes, ZW binary → bytes; instruction-like payload
-   → severity +1) and bidi stack balance (balanced isolates below Critical). Both are reversible T2.
-4. In parallel, draft the **M2d Type-1 gate** (≤4 questions): `Policy` shape and preset names, the
-   `.phantomtext.toml` / `[tool.phantomtext]` config format, how severity overrides are spelled, and
-   whether `sanitize` removes or replaces. M2d code waits for sign-off; the leftovers above don't.
+2. If the M2 leftovers PR is still open, don't start new M2 code (review cap). Make the review cheap.
+3. Otherwise the unblocked task is **drafting the M2d Type-1 gate** (writing it needs no maintainer
+   input; implementing it does): a Decision Proposal of at most 4 questions in
+   `docs/decisions/ADR-016-policy.md` (Proposed): `Policy` shape and preset names
+   (`strict`/`balanced`/`permissive`), the config file format and discovery (`.phantomtext.toml`,
+   `[tool.phantomtext]`), how severity overrides and allowlists are spelled, and whether `sanitize`
+   removes or replaces. Options + recommendation + cost to reverse for each. Then stop for sign-off.
 
 ## Git state *(verified 2026-12-21)*
-- `main` @ `687dd86` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a (#19), M2b (#20). No stale branches.
-- Suite: 691 passed, 2 skipped on Python 3.12 (the table tests run on 3.14 only); 31 Rust tests; ruff, mypy, clippy clean.
+- `main` @ `5138f68` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–c (#19–#21). No stale branches.
+- Suite: 694 passed, 2 skipped on Python 3.12 (the table tests run on 3.14 only); 37 Rust tests; ruff, mypy, clippy clean.
 
 ## Done
 - 2026-08-03 — ARC-001 (governance) + ARC-002 (src layout / hygiene). *(#1, #3)*
@@ -54,13 +54,14 @@ is right — correct this file first, say so, then continue.
 - **2026-12-21 — M1c (#18).** `phantomtext.eval`: P/R/F1 per family, committed baseline, CI gate. M1 done.
 - **2026-12-21 — M2a (#19).** Rust code point stage + `pt.scan`; every `PT.INVIS.*` family at 100% recall.
 - **2026-12-21 — M2b (#20).** Legitimate-use guards + every `PT.DECEIVE.*` family; P 96.3% / R 99.1%.
+- **2026-12-21 — M2c (#21).** `scan(text, languages=[...])`, 83 CLDR locales; 0/60 benign flagged with languages.
 
 ## Next steps
-1. M2c review + merge.
-2. M2 leftovers (payload booster, bidi balance) and the M2d gate draft (see START HERE).
+1. M2 leftovers review + merge.
+2. Draft the M2d gate (see START HERE); M2d after sign-off. Then M3 (formats).
 
 ## Open questions / awaiting maintainer
-- M2c PR review. Nothing else is blocked on the maintainer.
+- M2 leftovers PR review. Nothing else is blocked on the maintainer.
 
 ## Post-mortem: why the project stalled 2026-08-05 → 2026-09-10
 Recorded here so a future session does not recreate the conditions.
