@@ -1,0 +1,67 @@
+"""Seeded attack generators with exact ground-truth labels.
+
+Every generator takes a string and keyword options, is deterministic for a given
+``seed``, and returns an :class:`AttackResult` whose ``labels`` cover every code
+point it added or substituted. They produce the corpus the detector is graded on
+(V1-PLAN §2, M1).
+
+>>> from phantomtext import attacks
+>>> r = attacks.tag_smuggle("hello world", "hi", seed=1)
+>>> [lb.family for lb in r.labels]
+['PT.INVIS.TAG_CHARS']
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from ._result import AttackResult, Label
+from .deceive import confusable, homoglyph, styled_alphanumeric, styles, zalgo
+from .invisible import (
+    bidi,
+    control_chars,
+    format_chars,
+    interlinear,
+    line_separators,
+    soft_hyphen,
+    tag_smuggle,
+    variation_selector_smuggle,
+    whitespace,
+    zero_width,
+    zero_width_stego,
+)
+
+#: Technique name -> generator. Techniques in :data:`PAYLOAD` also take a payload.
+TECHNIQUES: dict[str, Callable[..., AttackResult]] = {
+    f.__name__: f
+    for f in (
+        zero_width,
+        zero_width_stego,
+        tag_smuggle,
+        variation_selector_smuggle,
+        bidi,
+        format_chars,
+        whitespace,
+        soft_hyphen,
+        interlinear,
+        line_separators,
+        control_chars,
+        homoglyph,
+        confusable,
+        zalgo,
+        styled_alphanumeric,
+    )
+}
+
+#: Techniques whose second argument is a hidden payload (``str`` or ``bytes``).
+PAYLOAD = frozenset(
+    {
+        "zero_width_stego",
+        "tag_smuggle",
+        "variation_selector_smuggle",
+        "interlinear",
+        "control_chars",
+    }
+)
+
+__all__ = ["AttackResult", "Label", "TECHNIQUES", "PAYLOAD", "styles", *TECHNIQUES]

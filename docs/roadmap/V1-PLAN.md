@@ -228,9 +228,9 @@ Five milestones. One PR per bullet. Each milestone ends with green CI and a tag.
 - Maturin mixed layout, CI wheel matrix (manylinux/musllinux x86_64+aarch64, macOS arm64+x86_64, Windows x64). mypy blocking.
 
 **M1 — Ground truth** (`0.2.0a2`)
-- Seeded attack generator per §2 row. Rewrite the obfuscators first, since they produce the corpus.
-- Benign corpus: Persian, Arabic, Hebrew, Hindi, Vietnamese, Japanese, Chinese, Greek, Russian, emoji-heavy, code.
-- `phantomtext eval`: P/R/F1 per family × format, committed baseline, CI fails on regression.
+- **M1a** `phantomtext.attacks`: seeded text-level generators for every character-level §2 row, with exact labels. Document-level generators move to M3, next to their loaders.
+- **M1b** Benign corpus (Persian, Arabic, Hebrew, Hindi, Vietnamese, Japanese, Chinese, Greek, Russian, emoji-heavy, code) and the generated positive corpus with its manifest.
+- **M1c** `phantomtext eval`: P/R/F1 per family × format, committed baseline, CI fails on regression.
 
 **M2 — Text kernel** (`0.3.0`)
 - Rust kernel for every P0 character-level family, then P1. Emits `Finding`s.
