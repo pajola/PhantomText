@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from . import docx, html
+from . import docx, html, pdf
 from ._result import AttackResult, Label
 from .deceive import confusable, homoglyph, styled_alphanumeric, styles, zalgo
 from .invisible import (
@@ -93,8 +93,21 @@ DOCX_TECHNIQUES: dict[str, Callable[..., AttackResult]] = {
     )
 }
 
+#: PDF document-level technique name -> generator ``(paragraphs, payload, *, seed, ...)``.
+PDF_TECHNIQUES: dict[str, Callable[..., AttackResult]] = {
+    f.__name__: f
+    for f in (
+        pdf.tiny_text,
+        pdf.invisible_text,
+        pdf.white_text,
+        pdf.offpage_text,
+        pdf.annotation,
+        pdf.pdf_property,
+    )
+}
+
 __all__ = [
     "AttackResult", "Label", "TECHNIQUES", "PAYLOAD", "HTML_TECHNIQUES", "DOCX_TECHNIQUES",
-    "docx", "html", "styles",
+    "PDF_TECHNIQUES", "docx", "html", "pdf", "styles",
     *TECHNIQUES,
 ]  # fmt: skip

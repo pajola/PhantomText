@@ -32,7 +32,7 @@ def test_manifest_has_no_raw_hidden_characters():
 def test_ids_unique_and_kinds_valid():
     assert len({s.id for s in SAMPLES}) == len(SAMPLES)
     assert {s.kind for s in SAMPLES} == {"benign", "positive"}
-    assert {s.format for s in SAMPLES} == {"text", "html", "docx"}
+    assert {s.format for s in SAMPLES} == {"text", "html", "docx", "pdf"}
 
 
 def test_benign_samples_carry_no_labels():
@@ -80,11 +80,10 @@ def test_every_language_is_present():
 
 def test_every_technique_has_enough_positives():
     counts = Counter(s.technique for s in POSITIVE)
-    assert set(counts) == set(attacks.TECHNIQUES) | set(attacks.HTML_TECHNIQUES) | set(
-        attacks.DOCX_TECHNIQUES
-    )
+    documents = [*attacks.HTML_TECHNIQUES, *attacks.DOCX_TECHNIQUES, *attacks.PDF_TECHNIQUES]
+    assert set(counts) == set(attacks.TECHNIQUES) | set(documents)
     assert min(counts[t] for t in attacks.TECHNIQUES) >= 20, counts
-    assert min(counts[t] for t in [*attacks.HTML_TECHNIQUES, *attacks.DOCX_TECHNIQUES]) >= 8, counts
+    assert min(counts[t] for t in documents) >= 8, counts
 
 
 def test_every_generated_family_is_covered():

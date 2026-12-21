@@ -56,3 +56,6 @@ zero-size font, invisible fill, camouflage, off-page, metadata — labelled at t
 DOCX samples (`format: "docx"`) are built from code: one document per language in `DOCX_LANGS` from its benign
 paragraphs, attacked copies for every text technique and every `attacks.DOCX_TECHNIQUES` technique. `text` holds
 the `.docx` bytes base64-encoded (`Sample.content` decodes them); labels are spans of the extracted text.
+PDF samples (`format: "pdf"`) come from a hand-written writer: one page per language in `PDF_LANGS`, attacked
+copies for every text technique and every `attacks.PDF_TECHNIQUES` technique, and `benign/pdf/en-scan` — a scanned
+page whose invisible OCR text layer sits over an image, the legitimate use of invisible PDF text.

@@ -2,8 +2,8 @@
   "eval_version": 1,
   "detector": "phantomtext.formats:scan_source --languages",
   "positives": {
-    "samples": 942,
-    "detected": 937
+    "samples": 1132,
+    "detected": 1126
   },
   "benign": {
     "ar": {
@@ -15,11 +15,11 @@
       "flagged": 0
     },
     "de": {
-      "samples": 5,
+      "samples": 6,
       "flagged": 1
     },
     "el": {
-      "samples": 3,
+      "samples": 4,
       "flagged": 0
     },
     "emoji": {
@@ -27,11 +27,11 @@
       "flagged": 0
     },
     "en": {
-      "samples": 6,
-      "flagged": 3
+      "samples": 8,
+      "flagged": 4
     },
     "es": {
-      "samples": 4,
+      "samples": 5,
       "flagged": 0
     },
     "fa": {
@@ -39,7 +39,7 @@
       "flagged": 0
     },
     "fr": {
-      "samples": 6,
+      "samples": 7,
       "flagged": 0
     },
     "he": {
@@ -51,11 +51,11 @@
       "flagged": 0
     },
     "it": {
-      "samples": 5,
+      "samples": 6,
       "flagged": 0
     },
     "ja": {
-      "samples": 5,
+      "samples": 6,
       "flagged": 0
     },
     "ko": {
@@ -67,7 +67,7 @@
       "flagged": 0
     },
     "ru": {
-      "samples": 5,
+      "samples": 6,
       "flagged": 0
     },
     "th": {
@@ -75,7 +75,7 @@
       "flagged": 0
     },
     "vi": {
-      "samples": 4,
+      "samples": 5,
       "flagged": 0
     },
     "zh": {
@@ -314,6 +314,128 @@
         "found": 269,
         "findings": 271,
         "correct": 269
+      }
+    },
+    "pdf": {
+      "PT.DECEIVE.CONFUSABLE": {
+        "labels": 52,
+        "found": 52,
+        "findings": 2,
+        "correct": 2
+      },
+      "PT.DECEIVE.HOMOGLYPH": {
+        "labels": 44,
+        "found": 44,
+        "findings": 95,
+        "correct": 94
+      },
+      "PT.DECEIVE.MIXED_SCRIPT": {
+        "labels": 0,
+        "found": 0,
+        "findings": 3,
+        "correct": 0
+      },
+      "PT.DECEIVE.STYLED_ALPHANUMERIC": {
+        "labels": 126,
+        "found": 126,
+        "findings": 126,
+        "correct": 126
+      },
+      "PT.DECEIVE.ZALGO": {
+        "labels": 429,
+        "found": 429,
+        "findings": 429,
+        "correct": 429
+      },
+      "PT.DOC.COLOR_CAMOUFLAGE": {
+        "labels": 9,
+        "found": 9,
+        "findings": 9,
+        "correct": 9
+      },
+      "PT.DOC.INVISIBLE_FILL": {
+        "labels": 9,
+        "found": 9,
+        "findings": 10,
+        "correct": 9
+      },
+      "PT.DOC.METADATA_CHANNEL": {
+        "labels": 18,
+        "found": 18,
+        "findings": 18,
+        "correct": 18
+      },
+      "PT.DOC.OFFPAGE_CLIP": {
+        "labels": 9,
+        "found": 9,
+        "findings": 9,
+        "correct": 9
+      },
+      "PT.DOC.ZERO_SIZE_FONT": {
+        "labels": 9,
+        "found": 9,
+        "findings": 9,
+        "correct": 9
+      },
+      "PT.INVIS.BIDI_CONTROL": {
+        "labels": 17,
+        "found": 17,
+        "findings": 17,
+        "correct": 17
+      },
+      "PT.INVIS.CONTROL_CHAR": {
+        "labels": 9,
+        "found": 9,
+        "findings": 12,
+        "correct": 12
+      },
+      "PT.INVIS.FORMAT_CHAR": {
+        "labels": 220,
+        "found": 220,
+        "findings": 220,
+        "correct": 220
+      },
+      "PT.INVIS.INTERLINEAR_SEPARATOR": {
+        "labels": 27,
+        "found": 27,
+        "findings": 36,
+        "correct": 36
+      },
+      "PT.INVIS.PRIVATE_USE": {
+        "labels": 294,
+        "found": 294,
+        "findings": 294,
+        "correct": 294
+      },
+      "PT.INVIS.SOFT_HYPHEN": {
+        "labels": 378,
+        "found": 375,
+        "findings": 376,
+        "correct": 375
+      },
+      "PT.INVIS.TAG_CHARS": {
+        "labels": 9,
+        "found": 9,
+        "findings": 9,
+        "correct": 9
+      },
+      "PT.INVIS.VARIATION_SELECTOR": {
+        "labels": 9,
+        "found": 9,
+        "findings": 9,
+        "correct": 9
+      },
+      "PT.INVIS.WHITESPACE": {
+        "labels": 57,
+        "found": 56,
+        "findings": 56,
+        "correct": 56
+      },
+      "PT.INVIS.ZERO_WIDTH": {
+        "labels": 402,
+        "found": 402,
+        "findings": 442,
+        "correct": 442
       }
     },
     "text": {

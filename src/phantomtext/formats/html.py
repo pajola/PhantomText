@@ -436,8 +436,8 @@ _SHOWN = 120
 def _document_finding(start: int, end: int, text: str, why: Hidden) -> Finding:
     text = " ".join(text.split())
     severity = why.severity or BASE_SEVERITY[why.family]
-    if word_count(text) >= SENTENCE_WORDS:
-        severity = _raised(severity)
+    if why.severity is None and word_count(text) >= SENTENCE_WORDS:
+        severity = _raised(severity)  # a legitimate pattern (an OCR layer) keeps its level
     shown = text if len(text) <= _SHOWN else text[:_SHOWN] + "..."
     return Finding(
         id=why.family,
