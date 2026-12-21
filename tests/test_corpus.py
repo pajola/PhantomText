@@ -96,21 +96,21 @@ def test_low_rate_positives_exist():
 # --- benign edge cases the detector must not flag (CLAUDE.md rule 7) ---------------
 
 LEGITIMATE = [
-    ("fa", "‌", "ZWNJ in Persian words"),
-    ("hi", "‌", "ZWNJ forcing an explicit virama"),
-    ("hi", "‍", "ZWJ forcing a half form"),
-    ("emoji", "‍", "emoji ZWJ sequences"),
-    ("th", "​", "ZWSP word-break hints"),
+    ("fa", "\u200c", "ZWNJ in Persian words"),
+    ("hi", "\u200c", "ZWNJ forcing an explicit virama"),
+    ("hi", "\u200d", "ZWJ forcing a half form"),
+    ("emoji", "\u200d", "emoji ZWJ sequences"),
+    ("th", "\u200b", "ZWSP word-break hints"),
     ("emoji", "\U000e0067", "Tags in a subdivision flag"),
-    ("emoji", "️", "VS16 emoji presentation"),
+    ("emoji", "\ufe0f", "VS16 emoji presentation"),
     ("ja", "\U000e0100", "ideographic variation sequence"),
-    ("ar", "‏", "RLM in mixed-direction text"),
-    ("ar", "؜", "Arabic letter mark"),
-    ("he", "‎", "LRM in mixed-direction text"),
-    ("fr", " ", "narrow NBSP in French typography"),
-    ("fr", " ", "NBSP before French punctuation"),
-    ("ja", "　", "ideographic space"),
-    ("de", "­", "soft hyphens in long compounds"),
+    ("ar", "\u200f", "RLM in mixed-direction text"),
+    ("ar", "\u061c", "Arabic letter mark"),
+    ("he", "\u200e", "LRM in mixed-direction text"),
+    ("fr", "\u202f", "narrow NBSP in French typography"),
+    ("fr", "\u00a0", "NBSP before French punctuation"),
+    ("ja", "\u3000", "ideographic space"),
+    ("de", "\u00ad", "soft hyphens in long compounds"),
     ("he", "ּ", "Hebrew niqqud (dagesh)"),
     ("ja", "３", "fullwidth digits in Japanese"),
     ("code", "\t", "tab indentation"),
@@ -143,8 +143,10 @@ def test_mixed_script_benign_keeps_scripts_in_separate_words():
 
 
 def test_unescape_and_hidden():
-    assert corpus.unescape(r"a​b\U000e0041") == "a​b\U000e0041"
-    assert corpus.is_hidden("​") and corpus.is_hidden("\U000e0041") and corpus.is_hidden("️")
+    assert corpus.unescape(r"a\u200bb\U000e0041") == "a\u200bb\U000e0041"
+    assert (
+        corpus.is_hidden("\u200b") and corpus.is_hidden("\U000e0041") and corpus.is_hidden("\ufe0f")
+    )
     assert not corpus.is_hidden("a") and not corpus.is_hidden(" ") and not corpus.is_hidden("\n")
 
 

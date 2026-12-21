@@ -39,7 +39,7 @@ def test_public_api():
         "مرحبا",
         "日本語のテキスト",
         "😀 👍🏽",
-        "﻿BOM first",
+        "\ufeffBOM first",
     ],
 )
 def test_clean_text(text):
@@ -47,12 +47,12 @@ def test_clean_text(text):
 
 
 def test_rejects_bytes():
-    with pytest.raises(TypeError, match="takes str"):
+    with pytest.raises(TypeError, match="expected str, not bytes"):
         pt.scan(b"abc")  # type: ignore[arg-type]
 
 
 def test_finding_shape():
-    (f,) = pt.scan("😀 pay​​load").findings
+    (f,) = pt.scan("😀 pay\u200b\u200bload").findings
     assert (f.id, f.severity, f.confidence) == ("PT.INVIS.ZERO_WIDTH", pt.Severity.HIGH, 1.0)
     assert (f.span.char_start, f.span.char_end) == (5, 7)
     assert (f.span.utf16_start, f.span.utf16_end) == (6, 8)
@@ -138,7 +138,7 @@ def test_kernel_class_matches_classify_for_every_code_point():
 
 def test_findings_are_sorted_disjoint_and_in_bounds():
     r = random.Random(3)
-    alphabet = "ab ​‮\U000e0041️\x1b[m­ \x08é😀"
+    alphabet = "ab \u200b\u202e\U000e0041\ufe0f\x1b[m\u00ad\u2028\ue000\x08é😀"
     for _ in range(500):
         text = "".join(r.choice(alphabet) for _ in range(r.randint(0, 30)))
         prev = 0
@@ -151,12 +151,12 @@ def test_findings_are_sorted_disjoint_and_in_bounds():
 
 
 def test_languages_unlock_legitimate_characters():
-    fr = "Prêt ? Le comité se réunit."
+    fr = "Prêt\u00a0? Le comité\u202fse réunit."
     assert pt.scan(fr).findings  # NBSP is suspicious in general...
     assert pt.scan(fr, languages=["fr"]).findings == ()  # ...but French typography
     assert pt.scan(fr, languages=["fr-CA"]).findings == ()  # region falls back
-    assert pt.scan("Donau­dampf", languages=["de"]).findings == ()
-    assert pt.scan("کتاب‌خانه", languages=["en"]).findings  # Persian joiner, not Persian
+    assert pt.scan("Donau\u00addampf", languages=["de"]).findings == ()
+    assert pt.scan("کتاب\u200cخانه", languages=["en"]).findings  # Persian joiner, not Persian
 
 
 def test_languages_never_excuse_mixed_script_words():
@@ -171,7 +171,7 @@ def test_languages_validation():
         pt.scan("x", languages=["klingon"])
     with pytest.raises(TypeError, match="list of locale names"):
         pt.scan("x", languages="fr")  # type: ignore[arg-type]
-    assert pt.scan("pay​load", languages=[]).findings == pt.scan("pay​load").findings
+    assert pt.scan("pay\u200bload", languages=[]).findings == pt.scan("pay\u200bload").findings
     assert len(_core.locales()) >= 80
 
 

@@ -10,23 +10,22 @@ is right — correct this file first, say so, then continue.
 
 ## Current position *(verified 2026-12-21)*
 - **Plan:** `V1-PLAN.md`, milestones M0–M5 (ADR-015). Seasons/arcs in `ROADMAP.md` are superseded.
-- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2a–c (#19–#21) merged; M2 leftovers (payload decoding, bidi balance) on `m2/payload-bidi`, PR open. M2d left.
+- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2a–c (#19–#21) and leftovers (#22) merged; M2d (ADR-016: Policy + sanitize) on `m2/policy`, PR open. M2 complete with it.
 - **Next release target:** 0.3.0 (end of M2). 0.2.0a2 was skipped by choice.
-- **Review queue:** 1 (M2 leftovers) — at cap.
+- **Review queue:** 1 (M2d) — at cap.
 
 ## >>> START HERE (next session)
 1. Step 0 verification (`CLAUDE.md`). Rust is needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
-2. If the M2 leftovers PR is still open, don't start new M2 code (review cap). Make the review cheap.
-3. Otherwise the unblocked task is **drafting the M2d Type-1 gate** (writing it needs no maintainer
-   input; implementing it does): a Decision Proposal of at most 4 questions in
-   `docs/decisions/ADR-016-policy.md` (Proposed): `Policy` shape and preset names
-   (`strict`/`balanced`/`permissive`), the config file format and discovery (`.phantomtext.toml`,
-   `[tool.phantomtext]`), how severity overrides and allowlists are spelled, and whether `sanitize`
-   removes or replaces. Options + recommendation + cost to reverse for each. Then stop for sign-off.
+2. If the M2d PR is still open, don't start M3 code (review cap). Make the review cheap instead.
+3. Otherwise: tag `0.3.0` (end of M2) if the maintainer wants a release, then **M3 — formats**
+   (V1-PLAN §6): HTML loader first (stdlib `html.parser` or `lxml` — `lxml` as a runtime dependency is
+   Type-1, so start with the stdlib parser or ask), mapping extracted text back to node offsets via
+   `Provenance`, then `PT.DOC.HTML_HIDDEN_CONTENT` with corpus positives *and* benign HTML (rule 7).
+   `pypdfium2` for PDF is already approved (ADR-015).
 
 ## Git state *(verified 2026-12-21)*
-- `main` @ `5138f68` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–c (#19–#21). No stale branches.
-- Suite: 694 passed, 2 skipped on Python 3.12 (the table tests run on 3.14 only); 37 Rust tests; ruff, mypy, clippy clean.
+- `main` @ `3a1e09d` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–c (#19–#21), M2 leftovers (#22).
+- Suite: 794 passed, 2 skipped on Python 3.12 (the table tests run on 3.14 only); 40 Rust tests; ruff, mypy, clippy clean.
 
 ## Done
 - 2026-08-03 — ARC-001 (governance) + ARC-002 (src layout / hygiene). *(#1, #3)*
@@ -55,13 +54,14 @@ is right — correct this file first, say so, then continue.
 - **2026-12-21 — M2a (#19).** Rust code point stage + `pt.scan`; every `PT.INVIS.*` family at 100% recall.
 - **2026-12-21 — M2b (#20).** Legitimate-use guards + every `PT.DECEIVE.*` family; P 96.3% / R 99.1%.
 - **2026-12-21 — M2c (#21).** `scan(text, languages=[...])`, 83 CLDR locales; 0/60 benign flagged with languages.
+- **2026-12-21 — M2 leftovers (#22).** Hidden payloads decoded and quoted in messages; bidi severity by balance.
 
 ## Next steps
-1. M2 leftovers review + merge.
-2. Draft the M2d gate (see START HERE); M2d after sign-off. Then M3 (formats).
+1. M2d review + merge → M2 done (`0.3.0` if released).
+2. M3 — formats (see START HERE).
 
 ## Open questions / awaiting maintainer
-- M2 leftovers PR review. Nothing else is blocked on the maintainer.
+- M2d PR review. Nothing else is blocked on the maintainer.
 
 ## Post-mortem: why the project stalled 2026-08-05 → 2026-09-10
 Recorded here so a future session does not recreate the conditions.

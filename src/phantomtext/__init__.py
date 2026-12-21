@@ -4,7 +4,7 @@
 >>> pt.scan("hello\u202eworld").findings[0].id
 'PT.INVIS.BIDI_CONTROL'
 
-The rest of the 1.0 API (``sanitize``, ``Policy``, files) lands across M2–M4 (V1-PLAN).
+File scanning (``scan_file``, ``scan_paths``, ``sanitize_file``) lands in M3 (V1-PLAN).
 The 0.1 classes live in :mod:`phantomtext.legacy` until 1.1.
 """
 
@@ -15,8 +15,9 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _version
 from typing import Any
 
-from ._scan import scan
+from ._scan import sanitize, scan
 from .core.report import Finding, Report, Severity
+from .policy import Policy
 
 try:
     __version__ = _version("phantomtext")
@@ -26,7 +27,7 @@ except PackageNotFoundError:  # package is not installed (e.g. running from sour
 __author__ = "Luca Pajola"
 __email__ = "lucapajola94@gmail.com"
 
-__all__ = ["Finding", "Report", "Severity", "scan"]
+__all__ = ["Finding", "Policy", "Report", "Severity", "sanitize", "scan"]
 
 _LEGACY_NAMES = {"ContentInjector", "ContentObfuscator", "FileScanner", "FileSanitizer"}
 

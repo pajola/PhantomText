@@ -1,17 +1,31 @@
-"""``scan``: plain text in, :class:`Report` out (V1-PLAN §3). The work happens in ``_core``."""
+"""``scan`` and ``sanitize``: plain text in (V1-PLAN §3, ADR-016). The work happens in ``_core``."""
 
 from __future__ import annotations
 
 import re
 import unicodedata
 from collections.abc import Iterable
+from typing import NamedTuple
 
 from . import _core
 from .core.report import Finding, Provenance, Report, Severity, Span
+from .policy import Policy, resolve_languages
 
 _SURROGATE = re.compile("[\ud800-\udfff]")
 _PROVENANCE = Provenance("string")
 _SHOWN = 120  # characters of a decoded payload quoted in a message
+
+
+class _Hit(NamedTuple):
+    family: str
+    severity: str
+    start: int
+    end: int
+    utf16_start: int
+    utf16_end: int
+    first: int
+    payload: str | None
+    replacement: str
 
 
 def _describe(cp: int) -> str:
@@ -19,55 +33,59 @@ def _describe(cp: int) -> str:
     return f"U+{cp:04X} {name}"
 
 
-def _finding(
-    text: str,
-    family: str,
-    severity: str,
-    start: int,
-    end: int,
-    u16_start: int,
-    u16_end: int,
-    first: int,
-    payload: str | None = None,
-) -> Finding:
-    n = end - start
-    if first == 0x1B and n > 1:
-        what = f"ANSI escape sequence {text[start:end]!a}"
+def _finding(text: str, h: _Hit) -> Finding:
+    n = h.end - h.start
+    if h.first == 0x1B and n > 1:
+        what = f"ANSI escape sequence {text[h.start : h.end]!a}"
     else:
-        what = _describe(first) + (f" and {n - 1} more" if n > 1 else "")
-    if payload is not None:
-        shown = payload if len(payload) <= _SHOWN else payload[:_SHOWN] + "..."
+        what = _describe(h.first) + (f" and {n - 1} more" if n > 1 else "")
+    if h.payload is not None:
+        shown = h.payload if len(h.payload) <= _SHOWN else h.payload[:_SHOWN] + "..."
         what += f"; hidden text: {shown!r}"
     return Finding(
-        id=family,
-        severity=Severity(severity),
+        id=h.family,
+        severity=Severity(h.severity),
         confidence=1.0,
-        span=Span(start, end, u16_start, u16_end),
+        span=Span(h.start, h.end, h.utf16_start, h.utf16_end),
         message=what,
         provenance=_PROVENANCE,
     )
 
 
-def _surrogates(text: str) -> tuple[str, list[Finding]]:
-    """Lone surrogates can't cross into Rust: replace each with U+FFFD (same length, so
-    offsets hold) and report it as ``PT.INVIS.PRIVATE_USE``."""
-    findings = []
+def _hits(text: str, policy: Policy | None, languages: Iterable[str] | None) -> list[_Hit]:
+    """Kernel hits, sorted. Lone surrogates can't cross into Rust: each is replaced with U+FFFD
+    for the kernel (same length, so offsets hold) and reported as ``PT.INVIS.PRIVATE_USE``."""
+    if not isinstance(text, str):
+        raise TypeError(f"expected str, not {type(text).__name__}")
+    if policy is not None and not isinstance(policy, Policy):
+        raise TypeError(f"policy must be a phantomtext.Policy, not {type(policy).__name__}")
+    langs = resolve_languages(policy, languages)
+    allow = list(policy.allow_ranges) if policy is not None else None
+    try:
+        return [_Hit(*h) for h in _core.scan(text, langs, allow)]
+    except UnicodeEncodeError:
+        pass
+    hits = [_Hit(*h) for h in _core.scan(_SURROGATE.sub("�", text), langs, allow)]
     for m in _SURROGATE.finditer(text):
         i = m.start()
+        if allow and any(lo <= ord(m[0]) <= hi for lo, hi in allow):
+            continue
         u16 = len(text[:i].encode("utf-16-le", "surrogatepass")) // 2
-        findings.append(
-            _finding(text, "PT.INVIS.PRIVATE_USE", "Low", i, i + 1, u16, u16 + 1, ord(m[0]))
+        hits.append(
+            _Hit("PT.INVIS.PRIVATE_USE", "Low", i, i + 1, u16, u16 + 1, ord(m[0]), None, "")
         )
-    return _SURROGATE.sub("\ufffd", text), findings
+    return sorted(hits, key=lambda h: h.start)
 
 
-def scan(text: str, *, languages: Iterable[str] | None = None) -> Report:
+def scan(
+    text: str, *, policy: Policy | None = None, languages: Iterable[str] | None = None
+) -> Report:
     """Find invisible, hidden and deceptive characters in ``text``.
 
-    ``languages`` are the CLDR locales the text is expected to be in (``"fr"``, ``"en"``,
-    ``"zh-Hant"``; ``"fr-CA"`` falls back to ``"fr"``). Each one makes the hidden characters
-    it legitimately uses (French NBSP, a Persian ZWNJ) and its words clean. Without them,
-    scripts are inferred from the text.
+    Every family is reported unless ``policy`` turns it off (ADR-016). ``languages`` are the
+    CLDR locales the text is expected to be in (``"fr"``, ``"zh-Hant"``; ``"fr-CA"`` falls back
+    to ``"fr"``): the hidden characters each one legitimately uses (French NBSP, a Persian ZWNJ)
+    and its words are clean. Given here, they take precedence over ``policy.languages``.
 
     >>> import phantomtext as pt
     >>> [(f.id, f.span.char_start) for f in pt.scan("pay\\u200bload").findings]
@@ -75,18 +93,33 @@ def scan(text: str, *, languages: Iterable[str] | None = None) -> Report:
     >>> pt.scan("Prêt\\u00a0?", languages=["fr"]).findings
     ()
     """
-    if not isinstance(text, str):
-        raise TypeError(f"scan() takes str, not {type(text).__name__}")
-    if isinstance(languages, str):
-        raise TypeError("languages must be a list of locale names, e.g. ['fr'], not a str")
-    langs = list(languages) if languages is not None else None
-    extra: list[Finding] = []
-    try:
-        hits = _core.scan(text, langs)
-    except UnicodeEncodeError:
-        text, extra = _surrogates(text)
-        hits = _core.scan(text, langs)
-    findings = [_finding(text, *h) for h in hits]
-    if extra:
-        findings = sorted(findings + extra, key=lambda f: f.span.char_start)
+    findings = (_finding(text, h) for h in _hits(text, policy, languages))
+    if policy is not None:
+        return Report(tuple(f for f in map(policy.apply, findings) if f is not None))
     return Report(tuple(findings))
+
+
+def sanitize(
+    text: str, *, policy: Policy | None = None, languages: Iterable[str] | None = None
+) -> str:
+    """``text`` with what :func:`scan` reports undone (ADR-016 Q4).
+
+    Hidden characters are removed (whole ANSI sequences included); look-alikes become what they
+    imitate: exotic spaces a space, a Cyrillic ``а`` in English an ``a``, ``𝐛𝐨𝐥𝐝`` ``bold``;
+    Zalgo marks are dropped. What the policy turns off, allows, or the languages accept is kept,
+    so legitimate text comes back unchanged. Mixed-script letters with no look-alike stay.
+
+    >>> import phantomtext as pt
+    >>> pt.sanitize("p\\u0430y\\u200bpal")
+    'paypal'
+    """
+    out: list[str] = []
+    at = 0
+    for h in _hits(text, policy, languages):
+        if policy is not None and policy.level(h.family) == "off":
+            continue
+        out.append(text[at : h.start])
+        out.append(h.replacement)
+        at = h.end
+    out.append(text[at:])
+    return "".join(out)

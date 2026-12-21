@@ -11,20 +11,20 @@ from random import Random
 
 from ._result import AttackResult, _Builder, gaps, inner_gaps, insert_at, rng
 
-ZERO_WIDTH = ("​", "‌", "‍", "⁠", "﻿")
+ZERO_WIDTH = ("\u200b", "\u200c", "\u200d", "\u2060", "\ufeff")
 # Cf characters not claimed by a more specific family: invisible math operators
 # and the deprecated format characters.
 OTHER_FORMAT = tuple(chr(c) for c in (*range(0x2061, 0x2065), *range(0x206A, 0x2070)))
 EXOTIC_SPACES = (
-    " ",
+    "\u00a0",
     *(chr(c) for c in range(0x2000, 0x200B)),
-    "᠎",
-    " ",
-    " ",
-    "　",
+    "\u180e",
+    "\u202f",
+    "\u205f",
+    "\u3000",
 )
-SOFT_HYPHEN = "­"
-LINE_SEPARATORS = (" ", " ")
+SOFT_HYPHEN = "\u00ad"
+LINE_SEPARATORS = ("\u2028", "\u2029")
 # Private-use code points and noncharacters. Unassigned code points are left out: which ones
 # are unassigned depends on the Unicode version.
 PRIVATE_USE = (
@@ -38,10 +38,10 @@ PRIVATE_USE = (
     "\U0001fffe",
 )
 
-LRE, RLE, PDF, LRO, RLO = "‪", "‫", "‬", "‭", "‮"
-LRI, RLI, FSI, PDI = "⁦", "⁧", "⁨", "⁩"
+LRE, RLE, PDF, LRO, RLO = "\u202a", "\u202b", "\u202c", "\u202d", "\u202e"
+LRI, RLI, FSI, PDI = "\u2066", "\u2067", "\u2068", "\u2069"
 TAG_BASE, CANCEL_TAG = 0xE0000, "\U000e007f"
-IA_ANCHOR, IA_SEPARATOR, IA_TERMINATOR = "￹", "￺", "￻"
+IA_ANCHOR, IA_SEPARATOR, IA_TERMINATOR = "\ufff9", "\ufffa", "\ufffb"
 ESC = "\x1b"
 
 _WORD = re.compile(r"\S+")
@@ -83,7 +83,7 @@ def _insert_between(
 
 
 def zero_width(text: str, *, seed: int = 0, rate: float = 1.0) -> AttackResult:
-    """Insert ZWSP/ZWNJ/ZWJ/WJ/ZWNBSP between visible characters (``p​a​y``)."""
+    """Insert ZWSP/ZWNJ/ZWJ/WJ/ZWNBSP between visible characters (``p\u200ba\u200by``)."""
     _require(text)
     return _insert_between(
         text, ZERO_WIDTH, inner_gaps(text), rate, "PT.INVIS.ZERO_WIDTH", "zero_width", seed
@@ -96,7 +96,7 @@ def zero_width_stego(text: str, payload: bytes, *, seed: int = 0) -> AttackResul
     if not payload:
         raise ValueError("payload must not be empty")
     bits = "".join(f"{byte:08b}" for byte in payload)
-    run = "⁠" + "".join("​" if bit == "0" else "‌" for bit in bits) + "⁠"
+    run = "\u2060" + "".join("\u200b" if bit == "0" else "\u200c" for bit in bits) + "\u2060"
     r = rng(seed)
     at = r.choice(inner_gaps(text) or [len(text)])
     params = {"seed": seed, "payload": payload.hex()}

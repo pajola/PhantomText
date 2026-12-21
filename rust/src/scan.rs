@@ -206,6 +206,12 @@ fn is_lgc(script: u8) -> bool {
     matches!(script, t::SC_LATIN | t::SC_GREEK | t::SC_CYRILLIC)
 }
 
+fn styled_base(c: char) -> Option<char> {
+    let cp = c as u32;
+    let i = t::STYLED_BASE.binary_search_by_key(&cp, |&(a, _)| a).ok()?;
+    char::from_u32(t::STYLED_BASE[i].1)
+}
+
 fn compose(base: char, mark: char) -> Option<char> {
     let key = (base as u32, mark as u32);
     t::COMPOSE
@@ -327,6 +333,12 @@ impl<'a> Doc<'a> {
             } else {
                 class_of(c)
             };
+            // A styled letter (`𝐛`, `Ｂ`) is Common script; count it as the letter it imitates,
+            // which is what it becomes after sanitize.
+            let script = match class {
+                t::STYLED | t::FULLWIDTH_ALNUM => styled_base(c).map_or(script, script_of),
+                _ => script,
+            };
             cps.push(Cp {
                 c,
                 class,
@@ -365,10 +377,6 @@ impl<'a> Doc<'a> {
             has_rtl,
             languages,
         }
-    }
-
-    fn at(&self, i: usize) -> Option<&Cp> {
-        self.cps.get(i)
     }
 
     fn before(&self, i: usize) -> Option<&Cp> {
@@ -417,8 +425,12 @@ impl<'a> Doc<'a> {
         let mut i = 0;
         while i < n {
             let p = self.cps[i];
-            let prev = self.before(i).copied();
-            let next = self.at(i + 1).copied();
+            if p.class == t::NONE {
+                i += 1; // every rule below is about a hidden code point
+                continue;
+            }
+            let prev = self.neighbor(i, false);
+            let next = self.neighbor(i, true);
             let between = |ok: &dyn Fn(&Cp) -> bool| {
                 prev.is_some_and(|a| ok(&a)) && next.is_some_and(|b| ok(&b))
             };
@@ -517,6 +529,20 @@ impl<'a> Doc<'a> {
         }
     }
 
+    /// The code point next to `i` that a context rule should look at: hidden characters of
+    /// another class are stepped over (an attacker's U+2061 between `❤` and its VS16 doesn't
+    /// make the VS16 illegitimate), but one of the same class is not (two joiners in a row stay
+    /// suspicious).
+    fn neighbor(&self, i: usize, forward: bool) -> Option<Cp> {
+        let class = self.cps[i].class;
+        let skip = |p: &&Cp| is_transparent(p.class) && p.class != class;
+        if forward {
+            self.cps[i + 1..].iter().find(|p| !skip(p)).copied()
+        } else {
+            self.cps[..i].iter().rev().find(|p| !skip(p)).copied()
+        }
+    }
+
     /// ZWNJ/ZWJ between two letters or marks of one joining script; with accepted
     /// languages, one of them must also list the joiner (`listed`).
     fn joins(&self, prev: Option<Cp>, next: Option<Cp>, listed: bool) -> bool {
@@ -546,20 +572,22 @@ impl<'a> Doc<'a> {
     /// Stage 3: combining marks that no letter takes (Zalgo).
     ///
     /// A U+0300–036F mark must compose canonically with its base, as NFC would; that keeps
-    /// NFD Vietnamese and French clean. A base already flagged (a homoglyph) or styled has
-    /// no precomposed forms to check. Past [`MAX_MARKS`] on one base, every mark counts.
+    /// NFD Vietnamese and French clean. Past [`MAX_MARKS`] on one base, every mark counts.
     fn find_zalgo(&mut self) {
         let mut base: Option<char> = None;
-        let mut unchecked = false;
         let (mut count, mut first) = (0usize, 0usize);
         for i in 0..self.cps.len() {
             let p = self.cps[i];
-            if p.class != t::NONE && !matches!(p.class, t::STYLED | t::FULLWIDTH_ALNUM) {
+            if is_transparent(p.class) {
                 continue; // invisible: the mark still belongs to the letter before
             }
-            if !p.has(t::NONSPACING) {
-                base = Some(p.c);
-                unchecked = self.marks[i].is_some();
+            if !p.has(t::NONSPACING) || p.class != t::NONE {
+                // A flagged base is checked as what sanitize turns it into (a homoglyph into
+                // its letter, an em space into a space), so sanitize never exposes new Zalgo.
+                base = match self.marks[i] {
+                    Some((fam, _)) => self.replace(fam, p.c),
+                    None => Some(p.c),
+                };
                 count = 0;
                 continue;
             }
@@ -567,7 +595,7 @@ impl<'a> Doc<'a> {
                 first = i;
             }
             count += 1;
-            if !unchecked && ('\u{0300}'..='\u{036F}').contains(&p.c) {
+            if ('\u{0300}'..='\u{036F}').contains(&p.c) {
                 match base.and_then(|b| compose(b, p.c)) {
                     Some(x) => base = Some(x),
                     None => {
@@ -585,7 +613,9 @@ impl<'a> Doc<'a> {
     /// Stage 4: words that mix scripts, or are written entirely in look-alikes.
     fn check_tokens(&mut self) {
         let n = self.cps.len();
-        let in_token = |p: &Cp| p.letter_or_mark() && p.class == t::NONE;
+        let in_token = |p: &Cp| {
+            p.letter_or_mark() && matches!(p.class, t::NONE | t::STYLED | t::FULLWIDTH_ALNUM)
+        };
         let mut token: Vec<usize> = Vec::new();
         let mut i = 0;
         while i < n {
@@ -670,7 +700,9 @@ impl<'a> Doc<'a> {
                 } else {
                     (MIXED_SCRIPT, Severity::Medium)
                 };
-                self.marks[j] = Some(family);
+                if self.marks[j].is_none() {
+                    self.marks[j] = Some(family); // a styled letter stays STYLED
+                }
             }
         } else if let [script] = *scripts {
             // A whole word of look-alikes in another script: `рау` (Cyrillic) in English.
@@ -683,7 +715,7 @@ impl<'a> Doc<'a> {
                     .collect();
                 if letters.iter().all(|&j| mimics(self.cps[j].c, d)) {
                     for j in letters {
-                        self.marks[j] = Some((HOMOGLYPH, Severity::High));
+                        self.marks[j].get_or_insert((HOMOGLYPH, Severity::High));
                     }
                 }
             }
@@ -754,9 +786,35 @@ impl<'a> Doc<'a> {
                     utf16_end: utf16_at(end),
                     first: self.cps[start].c,
                     payload,
+                    replacement: self.cps[start..end]
+                        .iter()
+                        .filter_map(|p| self.replace(fam, p.c))
+                        .collect(),
                 }
             })
             .collect()
+    }
+
+    /// What `sanitize` writes for one flagged code point (ADR-016 Q4): nothing for hidden
+    /// characters, a space for look-alike spaces, the imitated letter for look-alikes.
+    fn replace(&self, fam: Fam, c: char) -> Option<char> {
+        match fam {
+            Fam::Whitespace => Some(' '),
+            Fam::Interlinear if matches!(c, '\u{2028}' | '\u{2029}') => Some('\n'),
+            Fam::Styled => Some(styled_base(c).unwrap_or(c)),
+            Fam::Homoglyph | Fam::Confusable => {
+                let d = self.dominant;
+                let in_doc = look_alikes(c)
+                    .find(|&x| script_of(x) == d && (d != t::SC_LATIN || x.is_ascii()));
+                Some(
+                    in_doc
+                        .or_else(|| look_alikes(c).find(char::is_ascii))
+                        .unwrap_or(c),
+                )
+            }
+            Fam::MixedScript => Some(c),
+            _ => None,
+        }
     }
 
     /// Stage 5: what the run `start..end` of family `fam` carries, if anything.
@@ -844,6 +902,11 @@ pub fn scan(text: &str) -> Vec<Hit> {
 
 /// [`scan`] for text in the given languages ([`locale_index`] values); empty means unknown.
 pub fn scan_with(text: &str, languages: &[usize]) -> Vec<Hit> {
+    scan_opts(text, languages, &[])
+}
+
+/// [`scan_with`], never flagging code points in the `allow` ranges (`(first, last)`).
+pub fn scan_opts(text: &str, languages: &[usize], allow: &[(u32, u32)]) -> Vec<Hit> {
     if is_plain_ascii(text.as_bytes()) || is_clean_fast(text) {
         return Vec::new();
     }
@@ -852,6 +915,14 @@ pub fn scan_with(text: &str, languages: &[usize]) -> Vec<Hit> {
     doc.rate_bidi();
     doc.check_tokens();
     doc.find_zalgo();
+    if !allow.is_empty() {
+        for (p, mark) in doc.cps.iter().zip(doc.marks.iter_mut()) {
+            let cp = p.c as u32;
+            if allow.iter().any(|&(lo, hi)| lo <= cp && cp <= hi) {
+                *mark = None;
+            }
+        }
+    }
     doc.hits()
 }
 
@@ -1281,6 +1352,66 @@ mod tests {
         assert_eq!(sev("a \u{202C} b"), Some(Severity::Critical)); // stray closer
     }
 
+    fn sanitized(text: &str) -> String {
+        let mut out = String::new();
+        let mut at = 0;
+        let chars: Vec<char> = text.chars().collect();
+        for h in scan(text) {
+            out.extend(&chars[at..h.start]);
+            out.push_str(&h.replacement);
+            at = h.end;
+        }
+        out.extend(&chars[at..]);
+        out
+    }
+
+    #[test]
+    fn replacements_restore_what_a_reader_sees() {
+        assert_eq!(
+            sanitized("pay\u{200B}load \u{202E}abc\u{202C}"),
+            "payload abc"
+        );
+        assert_eq!(sanitized("p\u{0430}yp\u{0430}l now"), "paypal now");
+        assert_eq!(
+            sanitized("pay \u{1D41B}\u{1D428}\u{1D425}\u{1D41D} ＰＡＬ"),
+            "pay bold PAL"
+        );
+        assert_eq!(sanitized("a\u{2003}b\u{00A0}c"), "a b c");
+        assert_eq!(sanitized("ok \x1b[8mrm -rf\x1b[28m x"), "ok rm -rf x");
+        assert_eq!(sanitized("he\u{0334}llo"), "hello");
+        assert_eq!(sanitized("one\u{2028}two"), "one\ntwo");
+        // In Russian text a Latin look-alike goes back to Cyrillic.
+        assert_eq!(
+            sanitized("Он купил с\u{006F}к сегодня"),
+            "Он купил сок сегодня"
+        );
+    }
+
+    #[test]
+    fn other_hidden_characters_do_not_break_legitimate_contexts() {
+        let fmt = "PT.INVIS.FORMAT_CHAR";
+        assert_eq!(families("love \u{2764}\u{2061}\u{FE0F}"), vec![(fmt, 6, 7)]);
+        assert_eq!(
+            families("کتاب\u{E000}\u{200C}خانه")[0].0,
+            "PT.INVIS.PRIVATE_USE"
+        );
+        assert_eq!(families("کتاب\u{E000}\u{200C}خانه").len(), 1);
+        // Two joiners of any kind in a row are still suspicious.
+        assert_eq!(
+            families("کتاب\u{200C}\u{200D}خانه"),
+            vec![(ZERO_WIDTH, 4, 6)]
+        );
+    }
+
+    #[test]
+    fn allowlist_clears_code_points() {
+        let hits = scan_opts("a\u{E000}b\u{200B}c", &[], &[(0xE000, 0xF8FF)]);
+        assert_eq!(
+            hits.iter().map(|h| h.family).collect::<Vec<_>>(),
+            vec![ZERO_WIDTH]
+        );
+    }
+
     #[test]
     fn lone_ascii_look_alikes() {
         assert_eq!(families("hello\u{01C3} world"), vec![(CONFUSABLE, 5, 6)]);
@@ -1338,6 +1469,7 @@ mod throughput {
                 "Il CEO di Яндекс ha incontrato il team di 東京 a Milano. 😀 ",
             ),
         ];
+        super::scan("é"); // build the lookup table outside the timing
         for (name, unit) in cases {
             let text = unit.repeat(1_000_000 / unit.len());
             let start = std::time::Instant::now();
