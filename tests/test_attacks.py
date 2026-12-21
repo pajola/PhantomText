@@ -45,7 +45,7 @@ def strip(result) -> str:
 
 
 def test_registry():
-    assert len(attacks.TECHNIQUES) == 15
+    assert len(attacks.TECHNIQUES) == 16
     assert attacks.PAYLOAD <= set(attacks.TECHNIQUES)
     assert set(PAYLOADS) == attacks.PAYLOAD
 
@@ -78,6 +78,7 @@ LABELLED_CHARS = {
     "zero_width": set(invisible.ZERO_WIDTH),
     "zero_width_stego": {"⁠", "​", "‌"},
     "format_chars": set(invisible.OTHER_FORMAT),
+    "private_use": set(invisible.PRIVATE_USE),
     "whitespace": set(invisible.EXOTIC_SPACES),
     "soft_hyphen": {"­"},
     "line_separators": set(invisible.LINE_SEPARATORS),
@@ -96,6 +97,7 @@ def test_labels_contain_only_family_code_points(name, seed):
 def test_code_point_tables_match_spec_categories():
     assert {unicodedata.category(c) for c in invisible.ZERO_WIDTH} == {"Cf"}
     assert {unicodedata.category(c) for c in invisible.OTHER_FORMAT} == {"Cf"}
+    assert {unicodedata.category(c) for c in invisible.PRIVATE_USE} == {"Co", "Cn"}
     assert {unicodedata.category(c) for c in invisible.EXOTIC_SPACES} == {"Zs", "Cf"}
     assert [c for c in invisible.EXOTIC_SPACES if unicodedata.category(c) == "Cf"] == ["᠎"]
     assert {unicodedata.category(c) for c in deceive.COMBINING_MARKS} == {"Mn"}
@@ -110,6 +112,7 @@ def test_code_point_tables_match_spec_categories():
 INSERTIONS = [
     "zero_width", "zero_width_stego", "tag_smuggle", "variation_selector_smuggle",
     "format_chars", "soft_hyphen", "line_separators", "control_chars", "interlinear", "zalgo",
+    "private_use",
 ]  # fmt: skip
 
 

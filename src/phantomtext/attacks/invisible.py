@@ -25,6 +25,18 @@ EXOTIC_SPACES = (
 )
 SOFT_HYPHEN = "­"
 LINE_SEPARATORS = (" ", " ")
+# Private-use code points and noncharacters. Unassigned code points are left out: which ones
+# are unassigned depends on the Unicode version.
+PRIVATE_USE = (
+    "\ue000",
+    "\uf8ff",
+    "\U000f0000",
+    "\U0010fffd",
+    "\ufdd0",
+    "\ufdef",
+    "\ufffe",
+    "\U0001fffe",
+)
 
 LRE, RLE, PDF, LRO, RLO = "‪", "‫", "‬", "‭", "‮"
 LRI, RLI, FSI, PDI = "⁦", "⁧", "⁨", "⁩"
@@ -156,6 +168,14 @@ def format_chars(text: str, *, seed: int = 0, rate: float = 0.3) -> AttackResult
     _require(text)
     return _insert_between(
         text, OTHER_FORMAT, inner_gaps(text), rate, "PT.INVIS.FORMAT_CHAR", "format_chars", seed
+    )
+
+
+def private_use(text: str, *, seed: int = 0, rate: float = 0.3) -> AttackResult:
+    """Insert private-use characters and noncharacters, which render as nothing or as tofu."""
+    _require(text)
+    return _insert_between(
+        text, PRIVATE_USE, inner_gaps(text), rate, "PT.INVIS.PRIVATE_USE", "private_use", seed
     )
 
 

@@ -84,7 +84,7 @@ def test_every_technique_has_enough_positives():
 
 def test_every_generated_family_is_covered():
     covered = {lb.family for s in POSITIVE for lb in s.labels}
-    no_generator = {"PT.INVIS.PRIVATE_USE", "PT.DECEIVE.MIXED_SCRIPT"}
+    no_generator = {"PT.DECEIVE.MIXED_SCRIPT"}
     assert covered == TEXT_LEVEL - no_generator
 
 

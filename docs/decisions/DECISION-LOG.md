@@ -63,3 +63,12 @@ Format: `YYYY-MM-DD — [T2] <decision> — <one-line rationale>`
 - 2026-12-21 — [T2] M1c: `corpus/baseline.json` stores integer counts and `--check` requires an exact match, failing on improvements too — the baseline can't silently fall behind and every score change shows in the PR diff. It's an internal CI file, not a user-facing format.
 - 2026-12-21 — [T2] M1c: the baseline grades `phantomtext.eval:naive` (category-only, no context) until M2 — exercises the harness on real numbers and is the floor the detector must beat.
 - 2026-12-21 — [T2] M1c: eval is `python -m phantomtext.eval` only; the `phantomtext eval` console script waits for the M4 CLI.
+- 2026-12-21 — [T2] M2 split into M2a (code point stage + `scan`), M2b (sequence checks + DECEIVE families), M2c (language acceptance), M2d (Policy + sanitizer; Type-1 gate for the config format) — one PR each, like M1.
+- 2026-12-21 — [T2] M2a: the class table is generated from Python 3.14's `unicodedata` (Unicode 16.0.0) by `rust/tools/gen_tables.py` and committed as `rust/src/tables.rs` — no download, no new crate; a test fails when it drifts (runs only where Python's Unicode version matches).
+- 2026-12-21 — [T2] M2a: not flagged at the code point stage: LRM/RLM/ALM (judged in context in M2b), prepended concatenation marks (U+0600–0605 etc. render visibly), Ogham space mark, a leading BOM.
+- 2026-12-21 — [T2] M2a: NBSP is `PT.INVIS.WHITESPACE` like the other Zs spaces; the French-typography guard is M2c's job, not a hole in the table.
+- 2026-12-21 — [T2] M2a: default severities for the ADR-015 families: `CONTROL_CHAR` High (hides text from terminals), `PRIVATE_USE` Low (icon fonts are common). U+FFA0 (halfwidth Hangul filler) joins the Hangul fillers in `SOFT_HYPHEN`.
+- 2026-12-21 — [T2] M2a: an ANSI CSI/OSC escape is one `CONTROL_CHAR` finding, capped at 256 bytes; adjacent code points of one family merge into one finding with the run's highest severity.
+- 2026-12-21 — [T2] M2a: lone surrogates (possible in a Python `str`, impossible in Rust) are replaced by U+FFFD for the kernel and reported as `PRIVATE_USE` at their true offsets.
+- 2026-12-21 — [T2] M2a: `private_use` generator added (PUA + noncharacters, not unassigned code points, which depend on the Unicode version) so `PRIVATE_USE` has ground truth (rule 7). Corpus grows by 41 samples; none existing change.
+- 2026-12-21 — [T2] M2a: `scan(text)` ships without `policy`/`languages` — both are keyword additions in M2c/M2d, so the approved signature isn't broken by adding them later.

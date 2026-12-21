@@ -34,7 +34,7 @@ from .core.report import Finding, Provenance, Report, Severity, Span
 from .corpus import DEFAULT_ROOT, Sample, load
 
 EVAL_VERSION = 1
-DEFAULT_DETECTOR = "phantomtext.eval:naive"
+DEFAULT_DETECTOR = "phantomtext:scan"
 DEFAULT_BASELINE = DEFAULT_ROOT / "baseline.json"
 
 RELATED = frozenset({"PT.DECEIVE.HOMOGLYPH", "PT.DECEIVE.CONFUSABLE", "PT.DECEIVE.MIXED_SCRIPT"})
@@ -263,7 +263,7 @@ def _naive_family(c: str) -> str | None:
         return "PT.INVIS.WHITESPACE"
     if cat == "Cc":
         return "PT.INVIS.CONTROL_CHAR"
-    if cat == "Co":
+    if cat in ("Co", "Cn"):
         return "PT.INVIS.PRIVATE_USE"
     if cat == "Cf":
         return "PT.INVIS.FORMAT_CHAR"
@@ -273,7 +273,7 @@ def _naive_family(c: str) -> str | None:
 def naive(text: str) -> list[Finding]:
     """Flag every invisible code point by category alone, with no context.
 
-    The floor the real detector (M2) must beat: high recall on ``PT.INVIS.*``, nothing for
+    The floor :func:`phantomtext.scan` must beat: high recall on ``PT.INVIS.*``, nothing for
     ``PT.DECEIVE.*``, and a false positive on every legitimate ZWNJ, NBSP and emoji ZWJ.
     """
     findings: list[Finding] = []

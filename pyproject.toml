@@ -90,6 +90,6 @@ ignore_errors = true
 
 [tool.pytest.ini_options]
 minversion = "7.0"
-testpaths = ["tests", "src/phantomtext/attacks"]
+testpaths = ["tests", "src/phantomtext/attacks", "src/phantomtext/__init__.py", "src/phantomtext/_scan.py"]
 addopts = "-q --doctest-modules"
 filterwarnings = ["ignore:phantomtext.legacy is the 0.1 API:DeprecationWarning"]

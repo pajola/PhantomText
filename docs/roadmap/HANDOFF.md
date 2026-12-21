@@ -10,21 +10,24 @@ is right — correct this file first, say so, then continue.
 
 ## Current position *(verified 2026-12-21)*
 - **Plan:** `V1-PLAN.md`, milestones M0–M5 (ADR-015). Seasons/arcs in `ROADMAP.md` are superseded.
-- **Milestone:** M1 — Ground truth. M1a (#16) and M1b (#17) merged; M1c on `m1/eval`, PR open.
-- **Next release target:** 0.2.0a2 (end of M1)
-- **Review queue:** 1 (M1c) — at cap.
+- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2a on `m2/text-kernel`, PR open.
+- **Next release target:** 0.3.0 (end of M2). 0.2.0a2 was skipped by choice.
+- **Review queue:** 1 (M2a) — at cap.
 
 ## >>> START HERE (next session)
 1. Step 0 verification (`CLAUDE.md`). Rust is needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
-2. If the M1c PR is still open, don't start M2 code (review cap). Make the review cheap instead.
-3. Otherwise start **M2 — plaintext detector** (V1-PLAN §3–§5): per-code-point lookup in the Rust
-   kernel, then sequence and token checks, then per-language acceptance from vendored CLDR. Grade it
-   with `python -m phantomtext.eval --detector <it>`; make it the default detector and `--update` the
-   baseline in the same PR. It must beat `naive` on benign flags without losing `PT.INVIS.*` recall.
+2. If the M2a PR is still open, don't start M2b code (review cap). Make the review cheap instead.
+3. Otherwise start **M2b — sequence checks + `PT.DECEIVE.*`** (V1-PLAN §3a stage 3, §4): emoji ZWJ /
+   VS15-16 / subdivision-flag tag sequences, IVS after CJK, Indic ZWNJ/ZWJ, bidi balance, payload decoding
+   as a severity booster; then zalgo, styled alphanumerics, homoglyph/confusable. Needs vendored
+   `emoji-data`/`StandardizedVariants`-style data: extend `rust/tools/gen_tables.py` (Python 3.14 has
+   `unicodedata` but no emoji properties, so that data must be vendored — check before assuming).
+   Grade with `python -m phantomtext.eval`; `--update` the baseline in the same PR.
+4. M2d needs a Type-1 gate (config file format) — draft it during M2c so it isn't blocking.
 
 ## Git state *(verified 2026-12-21)*
-- `main` @ `c7cbd35` — plan (#14), M0 (#15), M1a (#16), M1b (#17). No stale branches.
-- Suite: 564 passed; ruff, mypy, clippy clean.
+- `main` @ `003614e` — plan (#14), M0 (#15), M1a (#16), M1b (#17), M1c (#18). No stale branches.
+- Suite: 661 passed, 2 skipped on Python 3.12 (the table-drift tests run on 3.14 only); ruff, mypy, clippy clean.
 
 ## Done
 - 2026-08-03 — ARC-001 (governance) + ARC-002 (src layout / hygiene). *(#1, #3)*
@@ -49,13 +52,14 @@ is right — correct this file first, say so, then continue.
 - **2026-12-21 — M0 (#15).** maturin/PyO3 kernel skeleton, 0.1 code moved to `phantomtext.legacy`, wheel CI.
 - **2026-12-21 — M1a (#16).** `phantomtext.attacks`: 15 seeded generators with exact labels.
 - **2026-12-21 — M1b (#17).** Corpus: 19 languages, 619 samples, committed manifest with drift test.
+- **2026-12-21 — M1c (#18).** `phantomtext.eval`: P/R/F1 per family, committed baseline, CI gate. M1 done.
 
 ## Next steps
-1. M1c review + merge → tag 0.2.0a2.
-2. M2 — plaintext detector (see START HERE).
+1. M2a review + merge.
+2. M2b — sequence checks + `PT.DECEIVE.*` (see START HERE).
 
 ## Open questions / awaiting maintainer
-- M1c PR review. Nothing else is blocked on the maintainer.
+- M2a PR review. Nothing else is blocked on the maintainer.
 
 ## Post-mortem: why the project stalled 2026-08-05 → 2026-09-10
 Recorded here so a future session does not recreate the conditions.

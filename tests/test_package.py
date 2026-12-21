@@ -1,4 +1,4 @@
-"""Package surface after M0: no stubs exported, 0.1 names forward to legacy, kernel loads."""
+"""Package surface: the 1.0 names only, 0.1 names forward to legacy, kernel loads."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import phantomtext
 
 
 def test_top_level_exports_no_legacy_names():
-    assert phantomtext.__all__ == []
+    assert sorted(phantomtext.__all__) == ["Finding", "Report", "Severity", "scan"]
 
 
 def test_legacy_names_forward_with_deprecation():

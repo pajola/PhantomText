@@ -40,7 +40,7 @@ uv run --no-sync python -m phantomtext.eval --update  # after a detector or corp
 
 ## Positives
 
-Each of the 15 `phantomtext.attacks` techniques runs on the first two paragraphs of every language that it
+Each of the 16 `phantomtext.attacks` techniques runs on the first two paragraphs of every language that it
 applies to. Seeds, variants (bidi mode, homoglyph script, style), rates (1.0 / 0.3 / 0.05) and payloads are
 derived from a CRC of `technique|source_id`. Adding a benign paragraph therefore never reshuffles existing
 samples.
