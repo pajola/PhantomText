@@ -57,3 +57,9 @@ Format: `YYYY-MM-DD — [T2] <decision> — <one-line rationale>`
 - 2026-12-21 — [T2] M1b: the generated manifest is committed (marked linguist-generated) and a test fails when it drifts — corpus changes show up in review.
 - 2026-12-21 — [T2] M1b: per-sample seed/variant/rate/payload come from CRC32(`technique|source_id`) — adding a paragraph never reshuffles existing samples.
 - 2026-12-21 — [T2] M1b: corpus tooling lives in `phantomtext.corpus` (in the package) — M1c's eval reads the same `Sample` type.
+- 2026-12-21 — [T2] M1c: a finding hits a label when spans overlap (half-open) and families match; HOMOGLYPH, CONFUSABLE and MIXED_SCRIPT credit each other — TAXONOMY nests them, and a detector shouldn't lose recall for naming the broader family.
+- 2026-12-21 — [T2] M1c: precision counts findings, recall counts labels, independently — several findings on one label (a split ANSI sequence) are all correct; one finding spanning two labels hits both.
+- 2026-12-21 — [T2] M1c: every finding on a positive sample that hits no label is a false positive — the source's legitimate characters (Persian ZWNJ, emoji ZWJ) must stay unflagged even inside an attack.
+- 2026-12-21 — [T2] M1c: `corpus/baseline.json` stores integer counts and `--check` requires an exact match, failing on improvements too — the baseline can't silently fall behind and every score change shows in the PR diff. It's an internal CI file, not a user-facing format.
+- 2026-12-21 — [T2] M1c: the baseline grades `phantomtext.eval:naive` (category-only, no context) until M2 — exercises the harness on real numbers and is the floor the detector must beat.
+- 2026-12-21 — [T2] M1c: eval is `python -m phantomtext.eval` only; the `phantomtext eval` console script waits for the M4 CLI.

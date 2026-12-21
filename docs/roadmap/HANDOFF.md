@@ -8,42 +8,23 @@ is right — correct this file first, say so, then continue.
 
 ---
 
-## Current position
-- **Season:** 2 — Ground Truth & the Detection Spec
-- **Active arc:** none — ARC-202 merged; ARC-203 not yet drafted
-- **Branch:** none — create `arc/203-ground-truth-corpus` off `main` once the arc file is drafted
-- **Next release target:** 0.2.0 (end of Season 3)
-- **Review queue:** empty ✅ (cap is 1)
+## Current position *(verified 2026-12-21)*
+- **Plan:** `V1-PLAN.md`, milestones M0–M5 (ADR-015). Seasons/arcs in `ROADMAP.md` are superseded.
+- **Milestone:** M1 — Ground truth. M1a (#16) and M1b (#17) merged; M1c on `m1/eval`, PR open.
+- **Next release target:** 0.2.0a2 (end of M1)
+- **Review queue:** 1 (M1c) — at cap.
 
 ## >>> START HERE (next session)
-This task needs **no maintainer action to begin**. Start it unattended.
+1. Step 0 verification (`CLAUDE.md`). Rust is needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
+2. If the M1c PR is still open, don't start M2 code (review cap). Make the review cheap instead.
+3. Otherwise start **M2 — plaintext detector** (V1-PLAN §3–§5): per-code-point lookup in the Rust
+   kernel, then sequence and token checks, then per-language acceptance from vendored CLDR. Grade it
+   with `python -m phantomtext.eval --detector <it>`; make it the default detector and `--update` the
+   baseline in the same PR. It must beat `naive` on benign flags without losing `PT.INVIS.*` recall.
 
-1. Run Step 0 verification (`CLAUDE.md`). Confirm `main` is clean and the suite is green (57
-   passed, 2 xfailed).
-2. There is no `docs/roadmap/arcs/ARC-203-*.md` yet — run `/arc-plan` to draft it from
-   `ROADMAP.md`'s ARC-203 entry ("clean/attacked pairs across family × format with a JSONL
-   manifest... must include a benign corpus: real multilingual text ... that must yield zero
-   findings") before branching or implementing.
-3. Read `docs/spec/TAXONOMY.md` and `src/phantomtext/core/report.py` first — the corpus manifest
-   will reference family IDs (ADR-013) and almost certainly wants to reuse or mirror the `Finding`
-   shape (ADR-014) for its labels, so both need to be known quantities before designing the
-   manifest format.
-4. This arc is **not** a Type-1 gate by the roadmap's own description, but "the JSONL manifest
-   shape" is exactly the kind of thing that's easy to mistake for Type-2 when it's really closer to
-   a serialized format later arcs (ARC-204's baseline) will freeze against — don't manufacture
-   doubt, but don't wave it through either; the arc-planning pass should classify it honestly.
-5. Remember CLAUDE.md rule 7: no detection family may merge without both positive and benign
-   samples. There is no detector yet (Season 3), so this arc's job is building the corpus and its
-   generator, not wiring it into anything that grades a detector.
-
-## Git state *(verified 2026-09-11)*
-- `main` @ `2e9f124` — Season 0 (#1,#3,#4,#5) + ARC-101 (#6) + ARC-102 (#7) + the project re-cut (#9)
-  + ARC-201 threat taxonomy (#10) + **ARC-202 Finding/Report schema (#11)** merged. Working tree
-  clean.
-- `arc/202-finding-schema` remote branch was deleted on merge — no stale branches remain.
-- `arc/103-string-first-api` (PR #8) was **closed, not merged** — superseded per ADR-009, as expected.
-- Library is fully offline (no runtime network anywhere). Suite: 57 passed, 2 xfailed; ruff/mypy
-  clean.
+## Git state *(verified 2026-12-21)*
+- `main` @ `c7cbd35` — plan (#14), M0 (#15), M1a (#16), M1b (#17). No stale branches.
+- Suite: 564 passed; ruff, mypy, clippy clean.
 
 ## Done
 - 2026-08-03 — ARC-001 (governance) + ARC-002 (src layout / hygiene). *(#1, #3)*
@@ -64,13 +45,17 @@ This task needs **no maintainer action to begin**. Start it unattended.
   planned `slots=True` after it hit a real CPython bug combined with `frozen=True` — logged as a
   Type-2 amendment, not re-gated. *(#11)*
 
+- **2026-12-21 — V1 plan (#14).** `V1-PLAN.md` + ADR-015: Rust core, Python ≥ 3.11, 24 family IDs, API shape.
+- **2026-12-21 — M0 (#15).** maturin/PyO3 kernel skeleton, 0.1 code moved to `phantomtext.legacy`, wheel CI.
+- **2026-12-21 — M1a (#16).** `phantomtext.attacks`: 15 seeded generators with exact labels.
+- **2026-12-21 — M1b (#17).** Corpus: 19 languages, 619 samples, committed manifest with drift test.
+
 ## Next steps
-1. **ARC-203 — Ground-truth corpus & generator** (this session's target; unblocked, but needs
-   `/arc-plan` first — no arc file exists yet).
-2. ARC-204 — Evaluation harness + CI regression gate. Closes Season 2.
+1. M1c review + merge → tag 0.2.0a2.
+2. M2 — plaintext detector (see START HERE).
 
 ## Open questions / awaiting maintainer
-- None. The queue is deliberately empty. **Keep it that way** — see the review-queue cap in `CLAUDE.md`.
+- M1c PR review. Nothing else is blocked on the maintainer.
 
 ## Post-mortem: why the project stalled 2026-08-05 → 2026-09-10
 Recorded here so a future session does not recreate the conditions.
