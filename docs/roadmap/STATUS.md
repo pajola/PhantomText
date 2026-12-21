@@ -4,10 +4,10 @@ What PhantomText can actually do. Update whenever a capability lands. Plan: `V1-
 
 **Legend:** ✅ implemented & tested · 🟡 partial · ☐ planned · ⊘ superseded
 
-_Last updated: 2026-12-21 (M4)._
+_Last updated: 2026-12-21 (M5a)._
 
-The 0.1 API (`ContentObfuscator`, `ContentInjector`, `FileScanner`, `FileSanitizer`) still works from
-`phantomtext.legacy` with a DeprecationWarning; it is removed in 1.1 (ADR-015). It is not tracked below.
+The 0.1 API (`ContentObfuscator`, `ContentInjector`, `FileScanner`, `FileSanitizer`, `phantomtext.legacy`) was
+removed in 1.0 (ADR-018); `phantomtext==0.1.1` keeps it.
 
 ## v1 capabilities
 | Capability | Status | Where |
@@ -30,7 +30,8 @@ The 0.1 API (`ContentObfuscator`, `ContentInjector`, `FileScanner`, `FileSanitiz
 | `scan_paths` (batch, threaded) and `Report.source` (schema 1.1) | ✅ | ADR-017 (M4) |
 | `scan_file` for `.docx`: character-level + hidden runs, tiny font, camouflage, comments/deletions/properties; generators | ✅ | `formats/docx.py`, `attacks/docx.py` (M3c) |
 | `scan_file` for `.pdf` (pypdfium2): character-level + tiny text, invisible render modes (OCR layers Low), white text, off-page, annotations/properties; generators | ✅ | `formats/pdf.py`, `attacks/pdf.py` (M3d) |
-| Docs site | ☐ | M5 |
+| Release pipeline (tag → CI → approved trusted publishing), CHANGELOG, RELEASING | ✅ | `ci.yml`, ADR-018 (M5a) |
+| Docs site | ☐ | M5b |
 | Fully offline (no runtime network) | ✅ | ADR-004 |
 
 ## Corpus coverage

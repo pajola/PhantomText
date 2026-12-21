@@ -1,4 +1,4 @@
-"""Package surface: the 1.0 names only, 0.1 names forward to legacy, kernel loads."""
+"""Package surface: the 1.0 names only, the 0.1 API gone with a pointer, kernel loads."""
 
 from __future__ import annotations
 
@@ -9,19 +9,18 @@ import pytest
 import phantomtext
 
 
-def test_top_level_exports_no_legacy_names():
+def test_top_level_exports():
     assert sorted(phantomtext.__all__) == [
         "Finding", "Policy", "Report", "Severity", "sanitize", "sanitize_file", "scan", "scan_file",
         "scan_paths",
     ]  # fmt: skip
 
 
-def test_legacy_names_forward_with_deprecation():
-    import phantomtext.legacy as legacy
-
-    with pytest.warns(DeprecationWarning, match="removed in 1.1"):
-        importlib.reload(legacy)
-    assert phantomtext.FileScanner is legacy.FileScanner
+def test_the_0_1_api_is_gone_with_a_pointer():
+    with pytest.raises(AttributeError, match="phantomtext==0.1.1"):
+        phantomtext.FileScanner  # noqa: B018
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module("phantomtext.legacy")
 
 
 def test_unknown_attribute_raises():
@@ -55,6 +54,5 @@ def test_source_has_no_raw_hidden_characters():
             {hex(ord(c)) for c in p.read_text("utf-8") if is_hidden(c) and c != "\n"}
         )
         for p in files
-        if "legacy" not in p.parts
     }
     assert not {k: v for k, v in bad.items() if v}
