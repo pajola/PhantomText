@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .attacks import PAYLOAD, TECHNIQUES, AttackResult, Label, styles
+from .attacks import HTML_TECHNIQUES, PAYLOAD, TECHNIQUES, AttackResult, Label, styles
 from .core.report import Span
 
 CORPUS_VERSION = 1
@@ -59,6 +59,16 @@ RATED = frozenset(
         "styled_alphanumeric",
     }
 )
+HTML_VARIANTS: dict[str, list[dict[str, Any]]] = {
+    "hidden_element": [
+        {"method": m} for m in ("display", "visibility", "attribute", "template", "comment")
+    ],
+    "zero_font": [{"size": s} for s in ("0", "0.1px", "0.5pt")],
+    "invisible_fill": [{"method": m} for m in ("opacity", "transparent", "rgba")],
+    "camouflage": [{"color": c} for c in ("#ffffff", "#fefefe", "rgb(254,254,254)")],
+    "offpage": [{"method": m} for m in ("left", "indent", "clip")],
+    "metadata": [{"method": m} for m in ("meta", "data")],
+}
 VARIANTS: dict[str, list[dict[str, Any]]] = {
     "bidi": [{"mode": m} for m in ("reorder", "override", "embedding", "isolate", "unterminated")],
     "control_chars": [{"mode": m} for m in ("conceal", "backspace")],
@@ -288,12 +298,33 @@ def _html_positive(technique: str, page: Sample) -> Sample | None:
     )
 
 
+def _html_document_positive(technique: str, page: Sample) -> Sample:
+    """A document-level technique (``attacks.HTML_TECHNIQUES``) hiding a payload in ``page``."""
+    h = _stable(technique, page.id)
+    variants = HTML_VARIANTS[technique]
+    kwargs = {"seed": h, **variants[h % len(variants)]}
+    payload = PAYLOAD_TEXTS[(h >> 16) % len(PAYLOAD_TEXTS)]
+    result = HTML_TECHNIQUES[technique](page.text, payload, **kwargs)
+    return Sample(
+        id=f"positive/{technique}/html/{page.id.removeprefix('benign/html/')}",
+        kind="positive",
+        lang=page.lang,
+        text=result.text,
+        labels=result.labels,
+        format="html",
+        source_id=page.id,
+        technique=technique,
+        params=result.params,
+    )
+
+
 def build_html(root: Path = DEFAULT_ROOT) -> list[Sample]:
     pages = read_benign_html(root)
     positives = [
         p for technique in TECHNIQUES for page in pages if (p := _html_positive(technique, page))
     ]
-    return pages + positives
+    documents = [_html_document_positive(t, page) for t in HTML_TECHNIQUES for page in pages]
+    return pages + positives + documents
 
 
 def dumps(samples: Iterable[Sample]) -> str:

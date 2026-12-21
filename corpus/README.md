@@ -50,3 +50,6 @@ samples.
 
 HTML positives apply every technique to each page's first plain paragraph and splice it back; labels are offsets
 into the HTML source. Half the pages (by seed) write the added hidden characters as `&#x…;` references.
+Document-level HTML positives (`attacks.HTML_TECHNIQUES`) hide a payload in each page one way — hidden element,
+zero-size font, invisible fill, camouflage, off-page, metadata — labelled at the payload's source span.
+`benign-html/en-shop.html` carries *legitimately* hidden UI (a closed modal, a hover menu, a skip link) on purpose.

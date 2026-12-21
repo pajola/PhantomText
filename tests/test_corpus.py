@@ -80,14 +80,19 @@ def test_every_language_is_present():
 
 def test_every_technique_has_enough_positives():
     counts = Counter(s.technique for s in POSITIVE)
-    assert set(counts) == set(attacks.TECHNIQUES)
-    assert min(counts.values()) >= 20, counts
+    assert set(counts) == set(attacks.TECHNIQUES) | set(attacks.HTML_TECHNIQUES)
+    assert min(counts[t] for t in attacks.TECHNIQUES) >= 20, counts
+    assert min(counts[t] for t in attacks.HTML_TECHNIQUES) >= 8, counts
 
 
 def test_every_generated_family_is_covered():
     covered = {lb.family for s in POSITIVE for lb in s.labels}
     no_generator = {"PT.DECEIVE.MIXED_SCRIPT"}
-    assert covered == TEXT_LEVEL - no_generator
+    html_families = {
+        "PT.DOC.HTML_HIDDEN_CONTENT", "PT.DOC.ZERO_SIZE_FONT", "PT.DOC.INVISIBLE_FILL",
+        "PT.DOC.COLOR_CAMOUFLAGE", "PT.DOC.OFFPAGE_CLIP", "PT.DOC.METADATA_CHANNEL",
+    }  # fmt: skip
+    assert covered == (TEXT_LEVEL - no_generator) | html_families
 
 
 def test_low_rate_positives_exist():
@@ -169,8 +174,11 @@ HTML = [s for s in SAMPLES if s.format == "html"]
 def test_html_pages_and_positives_exist():
     pages = [s for s in HTML if s.kind == "benign"]
     assert len(pages) >= 8
-    assert {s.params["encoding"] for s in HTML if s.kind == "positive"} == {"raw", "entity"}
-    assert {s.technique for s in HTML if s.kind == "positive"} == set(attacks.TECHNIQUES)
+    text_level = [s for s in HTML if s.kind == "positive" and s.technique in attacks.TECHNIQUES]
+    assert {s.params["encoding"] for s in text_level} == {"raw", "entity"}
+    assert {s.technique for s in HTML if s.kind == "positive"} == set(attacks.TECHNIQUES) | set(
+        attacks.HTML_TECHNIQUES
+    )
 
 
 def test_html_labels_point_at_what_the_attack_added():

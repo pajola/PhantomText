@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from . import html
 from ._result import AttackResult, Label
 from .deceive import confusable, homoglyph, styled_alphanumeric, styles, zalgo
 from .invisible import (
@@ -66,4 +67,20 @@ PAYLOAD = frozenset(
     }
 )
 
-__all__ = ["AttackResult", "Label", "TECHNIQUES", "PAYLOAD", "styles", *TECHNIQUES]
+#: HTML document-level technique name -> generator ``(page, payload, *, seed, ...)``.
+HTML_TECHNIQUES: dict[str, Callable[..., AttackResult]] = {
+    f.__name__: f
+    for f in (
+        html.hidden_element,
+        html.zero_font,
+        html.invisible_fill,
+        html.camouflage,
+        html.offpage,
+        html.metadata,
+    )
+}
+
+__all__ = [
+    "AttackResult", "Label", "TECHNIQUES", "PAYLOAD", "HTML_TECHNIQUES", "html", "styles",
+    *TECHNIQUES,
+]  # fmt: skip

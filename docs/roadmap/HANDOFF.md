@@ -10,24 +10,22 @@ is right — correct this file first, say so, then continue.
 
 ## Current position *(verified 2026-12-21)*
 - **Plan:** `V1-PLAN.md`, milestones M0–M5 (ADR-015). Seasons/arcs in `ROADMAP.md` are superseded.
-- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2 complete (#19–#23). M3 split M3a–d; M3a (HTML loader, `scan_file`) on `m3/html`, PR open.
+- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2 complete (#19–#23). M3a merged (#24); M3b (HTML document-level families) on `m3/html-document`, PR open.
 - **Next release target:** 0.3.0 (end of M2). 0.2.0a2 was skipped by choice.
-- **Review queue:** 1 (M3a) — at cap.
+- **Review queue:** 1 (M3b) — at cap.
 
 ## >>> START HERE (next session)
 1. Step 0 verification (`CLAUDE.md`). Rust is needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
-2. If the M3a PR is still open, don't start M3b code (review cap). Make the review cheap instead.
-3. Otherwise **M3b — HTML document-level families** (V1-PLAN §4 table): hidden nodes (`display:none`,
-   `visibility:hidden`, `hidden`, `template`, comments, `input type=hidden`), zero-size font, invisible
-   fill (opacity 0, transparent), colour camouflage (inline + simple `<style>` rules, WCAG contrast),
-   off-page/clip, metadata (`data-*`, non-standard `<meta>`). Generators first (rule 7) in
-   `attacks.html`, plus benign pages with *legitimate* hidden content (a closed modal dialog, a CSRF
-   input, aria-hidden icons) to measure honestly. The open T2 question is how to rate legitimately
-   hidden UI text (TAXONOMY: Low by default; full sentences raise it).
+2. If the M3b PR is still open, don't start M3c code (review cap). Make the review cheap instead.
+3. Otherwise **M3c — DOCX**: text with run provenance (`w:vanish`/`w:specVanish`/`w:webHidden` →
+   INVISIBLE_FILL, `w:sz` ≤ 2 → ZERO_SIZE_FONT, `w:color` vs `w:shd` → COLOR_CAMOUFLAGE, comments,
+   tracked deletions, core/custom properties → METADATA_CHANNEL). Parsing: stdlib `zipfile` +
+   `xml.etree` needs no dependency (V1-PLAN §5 wanted `lxml` *only if a benchmark says so*); keep
+   generators + benign `.docx` built from code (no binary fixtures to review). Then M3d PDF.
 
 ## Git state *(verified 2026-12-21)*
-- `main` @ `910b013` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–d (#19–#23).
-- Suite: 818 passed, 2 skipped on Python 3.12 (the table tests run on 3.14 only); 40 Rust tests; ruff, mypy, clippy clean.
+- `main` @ `f762042` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–d (#19–#23), M3a (#24).
+- Suite: 890 passed, 2 skipped on Python 3.12 (the table tests run on 3.14 only); 40 Rust tests; ruff, mypy, clippy clean.
 
 ## Done
 - 2026-08-03 — ARC-001 (governance) + ARC-002 (src layout / hygiene). *(#1, #3)*
@@ -58,13 +56,14 @@ is right — correct this file first, say so, then continue.
 - **2026-12-21 — M2c (#21).** `scan(text, languages=[...])`, 83 CLDR locales; 0/60 benign flagged with languages.
 - **2026-12-21 — M2 leftovers (#22).** Hidden payloads decoded and quoted in messages; bidi severity by balance.
 - **2026-12-21 — M2d (#23).** ADR-016: `Policy` (no presets), config discovery, `sanitize`. M2 done.
+- **2026-12-21 — M3a (#24).** HTML loader, `scan_file`, HTML corpus.
 
 ## Next steps
-1. M3a review + merge.
-2. M3b — HTML document-level families (see START HERE), then M3c DOCX, M3d PDF.
+1. M3b review + merge.
+2. M3c DOCX, M3d PDF, then HTML/DOCX sanitize (see START HERE).
 
 ## Open questions / awaiting maintainer
-- M3a PR review. Nothing else is blocked on the maintainer.
+- M3b PR review. Nothing else is blocked on the maintainer.
 
 ## Post-mortem: why the project stalled 2026-08-05 → 2026-09-10
 Recorded here so a future session does not recreate the conditions.
