@@ -6,14 +6,14 @@ from collections.abc import Iterable
 from os import PathLike
 from pathlib import Path
 
-from .._scan import scan
+from .._scan import sanitize, scan
 from ..core.report import Report
 from ..policy import Policy
-from .docx import scan_docx
-from .html import scan_html
+from .docx import sanitize_docx, scan_docx
+from .html import sanitize_html, scan_html
 from .pdf import scan_pdf
 
-__all__ = ["BINARY", "FORMATS", "scan_file", "scan_source"]
+__all__ = ["BINARY", "FORMATS", "sanitize_file", "scan_file", "scan_source"]
 
 #: File suffix -> format name.
 FORMATS = {
@@ -84,3 +84,48 @@ def scan_file(
         )
     source = path.read_bytes() if fmt in BINARY else read_text(path)
     return scan_source(source, fmt, policy=policy, languages=languages)
+
+
+def sanitize_file(
+    src: str | PathLike[str],
+    dst: str | PathLike[str],
+    *,
+    policy: Policy | None = None,
+    languages: Iterable[str] | None = None,
+) -> Report:
+    """Write ``src`` to ``dst`` with what :func:`scan_file` reports undone; return that report.
+
+    Text and Markdown get :func:`phantomtext.sanitize`. HTML is edited in place (flagged characters
+    replaced, hidden text and comments removed, metadata attributes emptied); DOCX has hidden runs,
+    tracked deletions, comment text and reported properties removed and flagged characters
+    replaced. What the policy turns off or allows, and what ``languages`` accept, is kept. PDF is
+    report-only in 1.0 and raises ``ValueError``. ``dst`` may be ``src``.
+
+    >>> import phantomtext as pt, tempfile, pathlib
+    >>> d = pathlib.Path(tempfile.mkdtemp())
+    >>> _ = (d / "in.html").write_text("<p>pay&#x200B;load</p>", encoding="utf-8")
+    >>> [f.id for f in pt.sanitize_file(d / "in.html", d / "out.html").findings]
+    ['PT.INVIS.ZERO_WIDTH']
+    >>> (d / "out.html").read_text(encoding="utf-8")
+    '<p>payload</p>'
+    """
+    src, dst = Path(src), Path(dst)
+    fmt = FORMATS.get(src.suffix.lower())
+    if fmt is None:
+        raise ValueError(
+            f"{src}: unsupported file type {src.suffix!r}; supported: {sorted(FORMATS)}"
+        )
+    if fmt == "pdf":
+        raise ValueError(f"{src}: PDF is report-only in this version; use scan_file")
+    if fmt == "docx":
+        data, report = sanitize_docx(src.read_bytes(), policy=policy, languages=languages)
+        dst.write_bytes(data)
+        return report
+    text = read_text(src)
+    if fmt == "html":
+        out, report = sanitize_html(text, policy=policy, languages=languages)
+    else:
+        report = scan(text, policy=policy, languages=languages)
+        out = sanitize(text, policy=policy, languages=languages)
+    dst.write_bytes(out.encode("utf-8", errors="surrogateescape"))
+    return report
