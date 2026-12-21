@@ -1,0 +1,7 @@
+def total(items):
+	"""Sum item prices, skipping refunds."""
+	return sum(i.price for i in items if not i.refunded)
+
+{"id": 4812, "status": "paid", "amount": 129.5, "currency": "EUR", "tags": ["invoice", "q3"]}
+
+for f in *.log; do grep -c "ERROR" "$f"; done | sort -n | tail -3
