@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from phantomtext.injection.zerosize_injection import ZeroSizeInjection
+from phantomtext.legacy.injection.zerosize_injection import ZeroSizeInjection
 
 
 def test_zero_size_html_embeds_payload(fixtures_dir, tmp_path):

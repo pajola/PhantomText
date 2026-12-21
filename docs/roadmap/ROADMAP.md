@@ -1,5 +1,8 @@
 # PhantomText Roadmap — Seasons & Arcs
 
+> **Superseded by [V1-PLAN.md](V1-PLAN.md) (ADR-015, 2026-12-21).** Milestones M0–M5 replace the seasons below,
+> which are kept as history.
+
 The project is delivered in **Seasons** (multi-week themed milestones) made of **Arcs** (single-session,
 independently-reviewable units of work). Each arc is one branch and one PR. This file is the big picture;
 `STATUS.md` tracks implemented-vs-not; `HANDOFF.md` tracks live state.

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from phantomtext.content_obfuscation import ContentObfuscator
-from phantomtext.obfuscation.diacritical_marks import DiacriticalMarks
-from phantomtext.obfuscation.homoglyph_text import HomoglyphText
-from phantomtext.obfuscation.reordering_char import BidiText
-from phantomtext.obfuscation.zero_width_text import ZeroWidthText
+from phantomtext.legacy.content_obfuscation import ContentObfuscator
+from phantomtext.legacy.obfuscation.diacritical_marks import DiacriticalMarks
+from phantomtext.legacy.obfuscation.homoglyph_text import HomoglyphText
+from phantomtext.legacy.obfuscation.reordering_char import BidiText
+from phantomtext.legacy.obfuscation.zero_width_text import ZeroWidthText
 
 TEXT = "attack at dawn"
 
@@ -44,7 +44,7 @@ def test_homoglyph_offline_roundtrip():
 
 
 def test_homoglyph_table_is_offline_and_cached():
-    from phantomtext.obfuscation.homoglyph_text import _load_homoglyph_table
+    from phantomtext.legacy.obfuscation.homoglyph_text import _load_homoglyph_table
 
     table = _load_homoglyph_table()
     assert table["A"] == ["Α"]  # Greek capital alpha
@@ -81,8 +81,8 @@ def test_sanitized_alias_is_deprecated():
 
 
 def test_attack_metadata():
-    from phantomtext.core.base import InjectionAttack, ObfuscationAttack
-    from phantomtext.injection.zerosize_injection import ZeroSizeInjection
+    from phantomtext.legacy.base import InjectionAttack, ObfuscationAttack
+    from phantomtext.legacy.injection.zerosize_injection import ZeroSizeInjection
 
     assert issubclass(ZeroWidthText, ObfuscationAttack)
     assert ZeroWidthText.family == "obfuscation"

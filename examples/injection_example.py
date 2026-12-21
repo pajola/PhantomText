@@ -1,4 +1,4 @@
-from phantomtext.content_injection import ContentInjector
+from phantomtext.legacy.content_injection import ContentInjector
 
 
 def main():

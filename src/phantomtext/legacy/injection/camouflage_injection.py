@@ -1,4 +1,4 @@
-from ..core.base import InjectionAttack
+from ..base import InjectionAttack
 
 
 class CamouflageInjection(InjectionAttack):

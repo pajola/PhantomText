@@ -1,4 +1,4 @@
-from phantomtext.file_sanitization import FileSanitizer
+from phantomtext.legacy.file_sanitization import FileSanitizer
 
 
 def main():

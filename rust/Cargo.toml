@@ -1,0 +1,25 @@
+[package]
+name = "phantomtext-core"
+version = "0.2.0-alpha.1"
+edition = "2021"
+rust-version = "1.74"
+license = "MIT"
+description = "Scanning kernel for PhantomText"
+repository = "https://github.com/pajola/PhantomText"
+publish = false
+
+[lib]
+name = "_core"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The kernel is plain Rust; the Python bindings are opt-in so `cargo test` needs no
+# interpreter. maturin enables `python` + `pyo3/extension-module` (see pyproject.toml).
+python = ["dep:pyo3"]
+
+[dependencies]
+pyo3 = { version = "0.25", features = ["abi3-py311"], optional = true }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1

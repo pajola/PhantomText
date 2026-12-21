@@ -124,8 +124,11 @@ docs/                   # mkdocs site + roadmap + decisions
 
 ## Commands (uv)
 
+Building needs a Rust toolchain (rustup): `uv sync` compiles the kernel in `rust/` via maturin (ADR-015).
+
 ```bash
-uv venv && uv sync --extra dev      # create env + install (incl. dev extras)
+uv venv && uv sync --extra dev --extra legacy   # create env + build + install (incl. dev extras)
+cargo test --manifest-path rust/Cargo.toml      # Rust kernel tests (no Python needed)
 uv run --no-sync pytest             # run tests (must be offline & deterministic)
 uv run --no-sync ruff check . && uv run --no-sync ruff format --check .
 uv run --no-sync mypy src/phantomtext

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from phantomtext.formats.txt import TXTHandler
-from phantomtext.text_loader import TextLoader
+from phantomtext.legacy.formats.txt import TXTHandler
+from phantomtext.legacy.text_loader import TextLoader
 
 
 @pytest.mark.parametrize(

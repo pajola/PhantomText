@@ -1,19 +1,15 @@
-"""
-PhantomText Toolkit
+"""PhantomText — find invisible and deceiving content in text and documents.
 
-A Python library for content injection, obfuscation, file scanning, and sanitization
-across various document formats including PDF, DOCX, and HTML.
+The 1.0 API (``scan``, ``sanitize``, ...) lands across M1–M4 (V1-PLAN). The 0.1
+classes live in :mod:`phantomtext.legacy` until 1.1.
 """
 
-# Import main classes for easy access
-# Version information (single-sourced from package metadata; see pyproject.toml)
+from __future__ import annotations
+
+from importlib import import_module
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _version
-
-from .content_injection import ContentInjector
-from .content_obfuscation import ContentObfuscator
-from .file_sanitization import FileSanitizer
-from .file_scanning import FileScanner
+from typing import Any
 
 try:
     __version__ = _version("phantomtext")
@@ -23,10 +19,13 @@ except PackageNotFoundError:  # package is not installed (e.g. running from sour
 __author__ = "Luca Pajola"
 __email__ = "lucapajola94@gmail.com"
 
-# Package metadata
-__all__ = [
-    "ContentInjector",
-    "ContentObfuscator",
-    "FileScanner",
-    "FileSanitizer",
-]
+__all__: list[str] = []
+
+_LEGACY_NAMES = {"ContentInjector", "ContentObfuscator", "FileScanner", "FileSanitizer"}
+
+
+def __getattr__(name: str) -> Any:
+    # 0.1 compatibility: ``phantomtext.FileScanner`` still resolves, via legacy.
+    if name in _LEGACY_NAMES:
+        return getattr(import_module(".legacy", __name__), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
