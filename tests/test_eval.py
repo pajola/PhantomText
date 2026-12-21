@@ -94,11 +94,11 @@ def test_detector_may_return_a_report():
     assert res.counts("text", ZW).found == 1
 
 
-def oracle(text: str, **_kw) -> list[Finding]:
+def oracle(text: str | bytes, **_kw) -> list[Finding]:
     return [finding(lb.family, lb.span.char_start, lb.span.char_end) for lb in ORACLE[text]]
 
 
-ORACLE = {s.text: s.labels for s in SAMPLES}
+ORACLE = {s.content: s.labels for s in SAMPLES}
 
 
 def test_texts_are_unique_so_the_oracle_is_exact():

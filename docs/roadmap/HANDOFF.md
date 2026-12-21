@@ -10,22 +10,23 @@ is right — correct this file first, say so, then continue.
 
 ## Current position *(verified 2026-12-21)*
 - **Plan:** `V1-PLAN.md`, milestones M0–M5 (ADR-015). Seasons/arcs in `ROADMAP.md` are superseded.
-- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2 complete (#19–#23). M3a merged (#24); M3b (HTML document-level families) on `m3/html-document`, PR open.
+- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2 complete (#19–#23). M3a (#24), M3b (#25) merged; M3c (DOCX) on `m3/docx`, PR open.
 - **Next release target:** 0.3.0 (end of M2). 0.2.0a2 was skipped by choice.
-- **Review queue:** 1 (M3b) — at cap.
+- **Review queue:** 1 (M3c) — at cap.
 
 ## >>> START HERE (next session)
 1. Step 0 verification (`CLAUDE.md`). Rust is needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
-2. If the M3b PR is still open, don't start M3c code (review cap). Make the review cheap instead.
-3. Otherwise **M3c — DOCX**: text with run provenance (`w:vanish`/`w:specVanish`/`w:webHidden` →
-   INVISIBLE_FILL, `w:sz` ≤ 2 → ZERO_SIZE_FONT, `w:color` vs `w:shd` → COLOR_CAMOUFLAGE, comments,
-   tracked deletions, core/custom properties → METADATA_CHANNEL). Parsing: stdlib `zipfile` +
-   `xml.etree` needs no dependency (V1-PLAN §5 wanted `lxml` *only if a benchmark says so*); keep
-   generators + benign `.docx` built from code (no binary fixtures to review). Then M3d PDF.
+2. If the M3c PR is still open, don't start M3d code (review cap). Make the review cheap instead.
+3. Otherwise **M3d — PDF** with `pypdfium2` (approved, ADR-015; adding it to `dependencies` is the
+   approved change, but installing it needs a download — ask the maintainer to run `uv add pypdfium2`
+   if the session can't). Per-character font size, render mode (`Tr 3` → INVISIBLE_FILL, *but* OCR
+   layers over images are the legitimate majority), fill colour vs page, bbox outside the CropBox
+   (OFFPAGE_CLIP), Info/XMP/annotations (METADATA). Corpus PDFs need a writer: build minimal PDFs by
+   hand (content streams are text) rather than adding reportlab to runtime.
 
 ## Git state *(verified 2026-12-21)*
-- `main` @ `f762042` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–d (#19–#23), M3a (#24).
-- Suite: 890 passed, 2 skipped on Python 3.12 (the table tests run on 3.14 only); 40 Rust tests; ruff, mypy, clippy clean.
+- `main` @ `fa3cabb` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–d (#19–#23), M3a–b (#24–#25).
+- Suite: 1078 passed, 2 skipped on Python 3.12 (the table tests run on 3.14 only); 40 Rust tests; ruff, mypy, clippy clean.
 
 ## Done
 - 2026-08-03 — ARC-001 (governance) + ARC-002 (src layout / hygiene). *(#1, #3)*
@@ -57,13 +58,14 @@ is right — correct this file first, say so, then continue.
 - **2026-12-21 — M2 leftovers (#22).** Hidden payloads decoded and quoted in messages; bidi severity by balance.
 - **2026-12-21 — M2d (#23).** ADR-016: `Policy` (no presets), config discovery, `sanitize`. M2 done.
 - **2026-12-21 — M3a (#24).** HTML loader, `scan_file`, HTML corpus.
+- **2026-12-21 — M3b (#25).** HTML document-level families + generators; legit hidden UI reported Low.
 
 ## Next steps
-1. M3b review + merge.
-2. M3c DOCX, M3d PDF, then HTML/DOCX sanitize (see START HERE).
+1. M3c review + merge.
+2. M3d PDF (see START HERE), then HTML/DOCX sanitize; M3 done.
 
 ## Open questions / awaiting maintainer
-- M3b PR review. Nothing else is blocked on the maintainer.
+- M3c PR review. Nothing else is blocked on the maintainer.
 
 ## Post-mortem: why the project stalled 2026-08-05 → 2026-09-10
 Recorded here so a future session does not recreate the conditions.

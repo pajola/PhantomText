@@ -53,3 +53,6 @@ into the HTML source. Half the pages (by seed) write the added hidden characters
 Document-level HTML positives (`attacks.HTML_TECHNIQUES`) hide a payload in each page one way — hidden element,
 zero-size font, invisible fill, camouflage, off-page, metadata — labelled at the payload's source span.
 `benign-html/en-shop.html` carries *legitimately* hidden UI (a closed modal, a hover menu, a skip link) on purpose.
+DOCX samples (`format: "docx"`) are built from code: one document per language in `DOCX_LANGS` from its benign
+paragraphs, attacked copies for every text technique and every `attacks.DOCX_TECHNIQUES` technique. `text` holds
+the `.docx` bytes base64-encoded (`Sample.content` decodes them); labels are spans of the extracted text.

@@ -78,6 +78,10 @@ select = ["E", "F", "I", "W", "UP", "B", "C4"]
 [tool.ruff.lint.per-file-ignores]
 # The 0.1 code is frozen until its removal in 1.1; it is not reflowed.
 "src/phantomtext/legacy/**" = ["E501"]
+# XML templates and OOXML namespace URIs don't wrap.
+"src/phantomtext/attacks/docx.py" = ["E501"]
+"src/phantomtext/formats/docx.py" = ["E501"]
+"tests/test_docx.py" = ["E501"]
 "tests/**" = ["B", "E501", "F401"]
 
 [tool.mypy]

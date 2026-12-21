@@ -42,7 +42,7 @@ LANGUAGES_BASELINE = DEFAULT_ROOT / "baseline-languages.json"
 
 RELATED = frozenset({"PT.DECEIVE.HOMOGLYPH", "PT.DECEIVE.CONFUSABLE", "PT.DECEIVE.MIXED_SCRIPT"})
 
-Detector = Callable[[str], Iterable[Finding] | Report]
+Detector = Callable[..., Iterable[Finding] | Report]  # (source: str | bytes, **kwargs)
 
 
 def same_family(a: str, b: str) -> bool:
@@ -156,7 +156,7 @@ def evaluate(
             kwargs["format"] = s.format
         if languages is not None:
             kwargs["languages"] = languages(s)
-        out = detector(s.text, **kwargs)
+        out = detector(s.content, **kwargs)
         findings = list(out.findings if isinstance(out, Report) else out)
         for lb in s.labels:
             c = res.counts(s.format, lb.family)

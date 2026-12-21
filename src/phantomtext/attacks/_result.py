@@ -35,6 +35,9 @@ class AttackResult:
     technique: str
     labels: tuple[Label, ...]
     params: Mapping[str, Any] = field(default_factory=dict)
+    #: The generated file, for binary formats (DOCX); ``text`` is then what a loader extracts
+    #: from it, and ``labels`` are spans of that text.
+    document: bytes | None = None
 
     @property
     def families(self) -> frozenset[str]:
