@@ -197,3 +197,20 @@ def test_naive_has_full_invisible_recall_on_the_corpus():
     for fam, c in res.families["text"].items():
         if fam.startswith("PT.INVIS."):
             assert c.recall == 1.0, fam
+
+
+def test_languages_baseline_is_committed_and_current():
+    args = ["--check", "--languages", "--manifest", str(MANIFEST)]
+    assert ev.main([*args, "--baseline", str(ROOT / "baseline-languages.json")]) == 0
+
+
+def test_languages_mode_passes_each_samples_language():
+    seen: list[list[str] | None] = []
+
+    def detector(text, languages=None):
+        seen.append(languages)
+        return []
+
+    samples = [s for s in SAMPLES if s.lang in ("fr", "emoji")][:40]
+    ev.evaluate(detector, samples, languages=ev.sample_languages())
+    assert ["fr"] in seen and None in seen

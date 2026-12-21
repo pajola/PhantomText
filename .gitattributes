@@ -1,3 +1,4 @@
 corpus/manifest.jsonl linguist-generated=true
 rust/src/tables.rs linguist-generated=true
 rust/data/ucd/*.txt linguist-vendored=true
+rust/data/cldr/*.json linguist-vendored=true

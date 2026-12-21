@@ -4,7 +4,7 @@ What PhantomText can actually do. Update whenever a capability lands. Plan: `V1-
 
 **Legend:** ✅ implemented & tested · 🟡 partial · ☐ planned · ⊘ superseded
 
-_Last updated: 2026-12-21 (M2b)._
+_Last updated: 2026-12-21 (M2c)._
 
 The 0.1 API (`ContentObfuscator`, `ContentInjector`, `FileScanner`, `FileSanitizer`) still works from
 `phantomtext.legacy` with a DeprecationWarning; it is removed in 1.1 (ADR-015). It is not tracked below.
@@ -21,7 +21,7 @@ The 0.1 API (`ContentObfuscator`, `ContentInjector`, `FileScanner`, `FileSanitiz
 | `pt.scan(text)`: every `PT.INVIS.*` family | ✅ | `_scan.py` + kernel (M2a), with legitimate-use guards (M2b) |
 | `PT.DECEIVE.*`: zalgo, styled, homoglyph, confusable, mixed script | ✅ | kernel stage 3–4 (M2b) |
 | Payload decoding (severity booster), bidi balance | ☐ | later M2 PR |
-| Language acceptance (`languages=`) | ☐ | M2c |
+| Language acceptance (`languages=`), 83 CLDR locales | ✅ | kernel + `rust/data/cldr/` (M2c) |
 | `Policy`, `sanitize` | ☐ | M2d |
 | CLI `phantomtext scan\|sanitize\|eval\|attack` | ☐ | M4 (`python -m phantomtext.eval` exists now) |
 | HTML / DOCX / PDF loaders + document-level generators | ☐ | M3 |
@@ -33,6 +33,12 @@ The 0.1 API (`ContentObfuscator`, `ContentInjector`, `FileScanner`, `FileSanitiz
 homoglyph/confusable output). `PT.DOC.*` positives arrive with M3.
 
 ## Current baseline
-`corpus/baseline.json` grades `phantomtext:scan`: P 96.3% / R 99.1%, every attacked sample detected (600/600),
-every family ≥ 93.6% recall (ZERO_WIDTH is lowest: joiners inside Arabic/Indic words look legitimate).
-6/60 benign samples flagged — German soft hyphens and French NBSP, which need `languages=` (M2c).
+Two gates, both in CI:
+
+| | P | R | positives | benign flagged |
+|---|---|---|---|---|
+| `corpus/baseline.json` (no languages) | 96.3% | 99.1% | 600/600 | 6/60 (de soft hyphens, fr NBSP) |
+| `corpus/baseline-languages.json` (`languages=[sample.lang]`) | 99.4% | 97.4% | 598/600 | **0/60** |
+
+With languages, SOFT_HYPHEN recall is 88.8%: a soft hyphen inside a German word is legitimate, so an
+attacker's one there looks the same. ZERO_WIDTH is 93.6% in both modes (joiners inside Arabic/Indic words).

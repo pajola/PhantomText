@@ -10,22 +10,23 @@ is right — correct this file first, say so, then continue.
 
 ## Current position *(verified 2026-12-21)*
 - **Plan:** `V1-PLAN.md`, milestones M0–M5 (ADR-015). Seasons/arcs in `ROADMAP.md` are superseded.
-- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2a merged (#19); M2b on `m2/sequence-deceive`, PR open.
+- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2a (#19), M2b (#20) merged; M2c on `m2/languages`, PR open.
 - **Next release target:** 0.3.0 (end of M2). 0.2.0a2 was skipped by choice.
-- **Review queue:** 1 (M2b) — at cap.
+- **Review queue:** 1 (M2c) — at cap.
 
 ## >>> START HERE (next session)
 1. Step 0 verification (`CLAUDE.md`). Rust is needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
-2. If the M2b PR is still open, don't start M2c code (review cap). Make the review cheap instead.
-3. Otherwise start **M2c — language acceptance** (V1-PLAN §3b): vendor CLDR exemplar sets for ~80
-   locales (approved in ADR-015; ask the maintainer to fetch them if downloads are blocked, as for
-   `rust/data/ucd/`), compile them into the tables, add `languages=` to `scan`. Targets: the 6 benign
-   flags left (de soft hyphen, fr NBSP) and the joiner guard narrowed by language (fa/hi yes, ar no).
-4. Draft the M2d Type-1 gate (config file format, ≤4 questions) during M2c so it isn't blocking.
+2. If the M2c PR is still open, don't start new M2 code (review cap). Make the review cheap instead.
+3. Otherwise, the unblocked task is **M2 leftovers** (no maintainer input needed): payload decoding as a
+   severity booster (§3a stage 5: tags → ASCII, VS → bytes, ZW binary → bytes; instruction-like payload
+   → severity +1) and bidi stack balance (balanced isolates below Critical). Both are reversible T2.
+4. In parallel, draft the **M2d Type-1 gate** (≤4 questions): `Policy` shape and preset names, the
+   `.phantomtext.toml` / `[tool.phantomtext]` config format, how severity overrides are spelled, and
+   whether `sanitize` removes or replaces. M2d code waits for sign-off; the leftovers above don't.
 
 ## Git state *(verified 2026-12-21)*
-- `main` @ `8ee56cf` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a (#19). No stale branches.
-- Suite: 686 passed, 2 skipped on Python 3.12 (the table tests run on 3.14 only); 28 Rust tests; ruff, mypy, clippy clean.
+- `main` @ `687dd86` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a (#19), M2b (#20). No stale branches.
+- Suite: 691 passed, 2 skipped on Python 3.12 (the table tests run on 3.14 only); 31 Rust tests; ruff, mypy, clippy clean.
 
 ## Done
 - 2026-08-03 — ARC-001 (governance) + ARC-002 (src layout / hygiene). *(#1, #3)*
@@ -52,13 +53,14 @@ is right — correct this file first, say so, then continue.
 - **2026-12-21 — M1b (#17).** Corpus: 19 languages, 619 samples, committed manifest with drift test.
 - **2026-12-21 — M1c (#18).** `phantomtext.eval`: P/R/F1 per family, committed baseline, CI gate. M1 done.
 - **2026-12-21 — M2a (#19).** Rust code point stage + `pt.scan`; every `PT.INVIS.*` family at 100% recall.
+- **2026-12-21 — M2b (#20).** Legitimate-use guards + every `PT.DECEIVE.*` family; P 96.3% / R 99.1%.
 
 ## Next steps
-1. M2b review + merge.
-2. M2c — language acceptance (see START HERE).
+1. M2c review + merge.
+2. M2 leftovers (payload booster, bidi balance) and the M2d gate draft (see START HERE).
 
 ## Open questions / awaiting maintainer
-- M2b PR review. Nothing else is blocked on the maintainer.
+- M2c PR review. Nothing else is blocked on the maintainer.
 
 ## Post-mortem: why the project stalled 2026-08-05 → 2026-09-10
 Recorded here so a future session does not recreate the conditions.

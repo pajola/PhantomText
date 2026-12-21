@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
 
 from . import _core
 from .core.report import Finding, Provenance, Report, Severity, Span
@@ -55,21 +56,31 @@ def _surrogates(text: str) -> tuple[str, list[Finding]]:
     return _SURROGATE.sub("\ufffd", text), findings
 
 
-def scan(text: str) -> Report:
+def scan(text: str, *, languages: Iterable[str] | None = None) -> Report:
     """Find invisible, hidden and deceptive characters in ``text``.
+
+    ``languages`` are the CLDR locales the text is expected to be in (``"fr"``, ``"en"``,
+    ``"zh-Hant"``; ``"fr-CA"`` falls back to ``"fr"``). Each one makes the hidden characters
+    it legitimately uses (French NBSP, a Persian ZWNJ) and its words clean. Without them,
+    scripts are inferred from the text.
 
     >>> import phantomtext as pt
     >>> [(f.id, f.span.char_start) for f in pt.scan("pay\\u200bload").findings]
     [('PT.INVIS.ZERO_WIDTH', 3)]
+    >>> pt.scan("Prêt\\u00a0?", languages=["fr"]).findings
+    ()
     """
     if not isinstance(text, str):
         raise TypeError(f"scan() takes str, not {type(text).__name__}")
+    if isinstance(languages, str):
+        raise TypeError("languages must be a list of locale names, e.g. ['fr'], not a str")
+    langs = list(languages) if languages is not None else None
     extra: list[Finding] = []
     try:
-        hits = _core.scan(text)
+        hits = _core.scan(text, langs)
     except UnicodeEncodeError:
         text, extra = _surrogates(text)
-        hits = _core.scan(text)
+        hits = _core.scan(text, langs)
     findings = [_finding(text, *h) for h in hits]
     if extra:
         findings = sorted(findings + extra, key=lambda f: f.span.char_start)

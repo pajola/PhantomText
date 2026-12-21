@@ -8,6 +8,10 @@
 //!    ideographic space and fullwidth letters in CJK text. Zalgo is found here too.
 //! 4. Token checks: mixed-script words and whole-word look-alikes (homoglyphs).
 //!
+//! With accepted languages (V1-PLAN §3b), a hidden character is legitimate only if one of
+//! them lists it in CLDR (and its context rule holds), and a word one of them covers
+//! entirely is clean. Without, the script-based rules above apply.
+//!
 //! Then adjacent code points of one family merge into one [`Hit`].
 
 use crate::tables::{self as t};
@@ -256,15 +260,44 @@ fn allowed_mix(scripts: &[u8]) -> bool {
 
 type Mark = Option<(Fam, Severity)>;
 
-struct Doc {
+/// Index of `name` in the vendored CLDR locales: `fr-CA` falls back to `fr`.
+pub fn locale_index(name: &str) -> Option<usize> {
+    let find = |n: &str| t::LOCALES.binary_search_by(|&(l, _, _)| l.cmp(n)).ok();
+    find(name).or_else(|| find(name.split(['-', '_']).next()?))
+}
+
+/// The vendored CLDR locale names.
+pub fn locale_names() -> impl Iterator<Item = &'static str> {
+    t::LOCALES.iter().map(|&(l, _, _)| l)
+}
+
+fn locale_has(locale: usize, p: &Cp) -> bool {
+    let (_, ranges, whole) = t::LOCALES[locale];
+    let cp = p.c as u32;
+    whole.contains(&p.script)
+        || ranges
+            .binary_search_by(|&(lo, hi)| {
+                if hi < cp {
+                    std::cmp::Ordering::Less
+                } else if lo > cp {
+                    std::cmp::Ordering::Greater
+                } else {
+                    std::cmp::Ordering::Equal
+                }
+            })
+            .is_ok()
+}
+
+struct Doc<'a> {
     cps: Vec<Cp>,
     marks: Vec<Mark>,
     dominant: u8,
     has_rtl: bool,
+    languages: &'a [usize],
 }
 
-impl Doc {
-    fn new(text: &str) -> Doc {
+impl<'a> Doc<'a> {
+    fn new(text: &str, languages: &'a [usize]) -> Doc<'a> {
         let bytes = text.as_bytes();
         let mut cps = Vec::with_capacity(text.len());
         let mut iter = text.char_indices();
@@ -328,6 +361,7 @@ impl Doc {
             marks,
             dominant,
             has_rtl,
+            languages,
         }
     }
 
@@ -359,6 +393,22 @@ impl Doc {
         })
     }
 
+    /// Some accepted language lists `p` (`true` when none were given).
+    fn permits(&self, p: &Cp) -> bool {
+        self.languages.is_empty() || self.languages.iter().any(|&l| locale_has(l, p))
+    }
+
+    /// One accepted language lists every letter of `token`.
+    fn covers(&self, token: &[usize]) -> bool {
+        self.languages.iter().any(|&l| {
+            token
+                .iter()
+                .map(|&j| &self.cps[j])
+                .filter(|p| p.has(t::LETTER))
+                .all(|p| locale_has(l, p))
+        })
+    }
+
     /// Stage 3: clear the legitimate uses.
     fn guard_sequences(&mut self) {
         let n = self.cps.len();
@@ -370,15 +420,21 @@ impl Doc {
             let between = |ok: &dyn Fn(&Cp) -> bool| {
                 prev.is_some_and(|a| ok(&a)) && next.is_some_and(|b| ok(&b))
             };
+            let by_language = !self.languages.is_empty();
+            let listed = by_language && self.permits(&p);
             let clear = match p.c {
                 '\u{200D}' => {
                     let emoji = prev.is_some_and(|a| {
                         a.has(t::EXT_PICT | t::EMOJI_MODIFIER) || a.c == '\u{FE0F}'
                     }) && next.is_some_and(|b| b.has(t::EXT_PICT));
-                    emoji || self.joins(prev, next)
+                    emoji || self.joins(prev, next, listed)
                 }
-                '\u{200C}' => self.joins(prev, next),
-                '\u{200B}' => between(&|q| q.letter_or_mark() && is_unspaced_script(q.script)),
+                '\u{200C}' => self.joins(prev, next, listed),
+                '\u{200B}' => {
+                    (!by_language || listed)
+                        && between(&|q| q.letter_or_mark() && is_unspaced_script(q.script))
+                }
+                '\u{00AD}' => listed && between(&|q| q.has(t::LETTER)),
                 '\u{FE0E}' | '\u{FE0F}' => {
                     prev.is_some_and(|a| a.has(t::EMOJI) && a.class != t::VARIATION_SELECTOR)
                 }
@@ -386,7 +442,8 @@ impl Doc {
                     prev.is_some_and(|a| a.script == t::SC_HAN)
                         && next.is_none_or(|b| b.class != t::VARIATION_SELECTOR)
                 }
-                '\u{200E}' | '\u{200F}' | '\u{061C}' => self.has_rtl,
+                '\u{200E}' | '\u{200F}' | '\u{061C}' => self.has_rtl || listed,
+                _ if p.class == t::WHITESPACE && listed => true,
                 '\u{3000}' => {
                     self.is_cjk_context(self.visible_before(i))
                         || self.is_cjk_context(self.visible_from(i + 1))
@@ -415,11 +472,13 @@ impl Doc {
         }
     }
 
-    /// ZWNJ/ZWJ between two letters or marks of one joining script.
-    fn joins(&self, prev: Option<Cp>, next: Option<Cp>) -> bool {
+    /// ZWNJ/ZWJ between two letters or marks of one joining script; with accepted
+    /// languages, one of them must also list the joiner (`listed`).
+    fn joins(&self, prev: Option<Cp>, next: Option<Cp>, listed: bool) -> bool {
         match (prev, next) {
             (Some(a), Some(b)) => {
-                a.letter_or_mark()
+                (self.languages.is_empty() || listed)
+                    && a.letter_or_mark()
                     && b.letter_or_mark()
                     && a.script == b.script
                     && is_joining_script(a.script)
@@ -531,7 +590,11 @@ impl Doc {
             *b = s;
         }
         let scripts = &script_buf[..n];
-        if scripts.len() >= 2 && !allowed_mix(scripts) {
+        let mixed = scripts.len() >= 2 && !allowed_mix(scripts);
+        if !mixed && !self.languages.is_empty() && self.covers(token) {
+            return; // a word of an accepted language; mixing scripts never is (§3b)
+        }
+        if mixed {
             // The word's own script is the one with the most letters that can't be look-alikes
             // (the `l` in `Applе`); with none, the document's script.
             let best = counts
@@ -549,7 +612,11 @@ impl Doc {
                 if !p.has(t::LETTER) || p.script == reference || !scripts.contains(&p.script) {
                     continue;
                 }
-                let family = if mimics(p.c, reference) {
+                let family = if !self.languages.is_empty() && !p.c.is_ascii() && self.permits(&p) {
+                    // The letter belongs to an accepted language, just not in this word.
+                    // (ASCII doesn't count: every locale accepts it.)
+                    (MIXED_SCRIPT, Severity::Medium)
+                } else if mimics(p.c, reference) {
                     if is_lgc(p.script) && is_lgc(reference) {
                         (HOMOGLYPH, Severity::High)
                     } else {
@@ -688,10 +755,15 @@ fn is_clean_fast(text: &str) -> bool {
 
 /// Every hidden or deceptive code point in `text`, as runs of the same family.
 pub fn scan(text: &str) -> Vec<Hit> {
+    scan_with(text, &[])
+}
+
+/// [`scan`] for text in the given languages ([`locale_index`] values); empty means unknown.
+pub fn scan_with(text: &str, languages: &[usize]) -> Vec<Hit> {
     if is_plain_ascii(text.as_bytes()) || is_clean_fast(text) {
         return Vec::new();
     }
-    let mut doc = Doc::new(text);
+    let mut doc = Doc::new(text, languages);
     doc.guard_sequences();
     doc.check_tokens();
     doc.find_zalgo();
@@ -997,6 +1069,69 @@ mod tests {
     fn accents_on_a_homoglyph_are_not_zalgo() {
         let f = families("Tie\u{0302}\u{0301}ng Vi\u{0435}\u{0323}\u{0302}t");
         assert_eq!(f, vec![(HOMOGLYPH, 10, 11)]);
+    }
+
+    fn with(text: &str, langs: &[&str]) -> Vec<(&'static str, usize, usize)> {
+        let ids: Vec<usize> = langs.iter().map(|l| locale_index(l).expect(l)).collect();
+        scan_with(text, &ids)
+            .into_iter()
+            .map(|h| (h.family, h.start, h.end))
+            .collect()
+    }
+
+    #[test]
+    fn locale_lookup() {
+        assert!(locale_index("fr").is_some());
+        assert_eq!(locale_index("fr-CA"), locale_index("fr"));
+        assert_eq!(
+            locale_index("zh-Hant").map(|i| t::LOCALES[i].0),
+            Some("zh-Hant")
+        );
+        assert_eq!(locale_index("xx"), None);
+        assert!(locale_names().count() >= 80);
+    }
+
+    #[test]
+    fn languages_unlock_their_hidden_characters() {
+        let ws = "PT.INVIS.WHITESPACE";
+        let shy = "PT.INVIS.SOFT_HYPHEN";
+        // French spacing.
+        assert!(with("prêt\u{00A0}? 1\u{202F}000", &["fr"]).is_empty());
+        assert_eq!(with("ready\u{00A0}?", &["en"]), vec![(ws, 5, 6)]);
+        // German soft hyphen inside a word, not elsewhere.
+        assert!(with("Donau\u{00AD}dampf", &["de"]).is_empty());
+        assert_eq!(with("Donau\u{00AD} dampf", &["de"]), vec![(shy, 5, 6)]);
+        assert_eq!(with("Donau\u{00AD}dampf", &["en"]), vec![(shy, 5, 6)]);
+        // Persian ZWNJ only when Persian (or another language listing it) is accepted.
+        assert!(with("کتاب\u{200C}خانه", &["fa"]).is_empty());
+        assert_eq!(with("کتاب\u{200C}خانه", &["en"]), vec![(ZERO_WIDTH, 4, 5)]);
+        // Thai ZWSP.
+        assert!(with("สวัสดี\u{200B}ครับ", &["th"]).is_empty());
+        assert_eq!(with("pay\u{200B}load", &["th"]), vec![(ZERO_WIDTH, 3, 4)]);
+    }
+
+    #[test]
+    fn accepted_languages_cover_words() {
+        // `pеrché` with a Cyrillic е: flagged under en+it and under en+ru (§3b table).
+        assert_eq!(
+            with("p\u{0435}rché", &["en", "it"]),
+            vec![(HOMOGLYPH, 1, 2)]
+        );
+        assert_eq!(
+            with("p\u{0435}rché", &["en", "ru"]),
+            vec![(MIXED_SCRIPT, 1, 2)]
+        );
+        // Every locale accepts ASCII, but a Latin `о` in a Russian word is still mixed.
+        assert_eq!(with("с\u{006F}к", &["ru"]), vec![(HOMOGLYPH, 1, 2)]);
+        // Russian words are fine under en+ru, and NFD accents under en+it.
+        assert!(with("Привет perche\u{0301}", &["en", "ru"]).is_empty());
+        assert!(with("cafe\u{0301}", &["en", "it"]).is_empty());
+        // Zalgo stays Zalgo.
+        let z = with(
+            "cafe\u{0301}\u{0301}\u{0301}\u{0301}\u{0301}\u{0301}",
+            &["en", "it"],
+        );
+        assert_eq!(z, vec![(ZALGO, 4, 10)]);
     }
 
     #[test]
