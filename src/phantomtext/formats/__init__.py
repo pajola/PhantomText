@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import os
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -32,10 +33,16 @@ SKIPPED_DIRS = frozenset({"node_modules", "__pycache__", "venv", "site-packages"
 
 #: File suffix -> format name.
 FORMATS = {
-    ".txt": "text",
-    ".md": "text",
+    **dict.fromkeys(
+        """.txt .md .markdown .rst .tex .log .csv .tsv .json .jsonl .ndjson .ipynb .xml .svg .yaml
+        .yml .toml .ini .cfg .conf .srt .vtt .py .pyi .js .mjs .cjs .jsx .ts .tsx .css .scss .java
+        .kt .swift .c .h .cc .cpp .hpp .cs .go .rs .rb .php .pl .lua .r .sql .sh .bash .ps1
+        .bat""".split(),
+        "text",
+    ),
     ".html": "html",
     ".htm": "html",
+    ".xhtml": "html",
     ".docx": "docx",
     ".pdf": "pdf",
 }
@@ -66,10 +73,33 @@ def scan_source(
     raise ValueError(f"unknown format {format!r}; expected one of {sorted(set(FORMATS.values()))}")
 
 
+# UTF-32 first: its little-endian BOM starts with UTF-16's.
+_BOMS = (
+    (codecs.BOM_UTF32_LE, "utf-32-le"),
+    (codecs.BOM_UTF32_BE, "utf-32-be"),
+    (codecs.BOM_UTF16_LE, "utf-16-le"),
+    (codecs.BOM_UTF16_BE, "utf-16-be"),
+)
+
+
+def _decode(data: bytes) -> tuple[str, bytes, str]:
+    """``(text, BOM, encoding)``. ``BOM + text.encode(encoding, _errors(encoding))`` undoes it,
+    but for a UTF-8 BOM, which is dropped."""
+    for bom, encoding in _BOMS:
+        if data.startswith(bom):
+            return data[len(bom) :].decode(encoding, _errors(encoding)), bom, encoding
+    return data.decode("utf-8-sig", _errors("utf-8")), b"", "utf-8"
+
+
+def _errors(encoding: str) -> str:
+    return "surrogateescape" if encoding == "utf-8" else "surrogatepass"
+
+
 def read_text(path: Path) -> str:
-    """UTF-8 (a leading BOM dropped). Undecodable bytes become lone surrogates, which the scan
-    reports as ``PT.INVIS.PRIVATE_USE`` at their offset instead of failing the whole file."""
-    return path.read_bytes().decode("utf-8-sig", errors="surrogateescape")
+    """UTF-8, or the UTF-16/32 a BOM announces (the BOM dropped). Undecodable UTF-8 bytes become
+    lone surrogates, which the scan reports as ``PT.INVIS.PRIVATE_USE`` at their offset instead of
+    failing the whole file; truncated UTF-16/32 raises ``ValueError``."""
+    return _decode(path.read_bytes())[0]
 
 
 def scan_file(
@@ -137,19 +167,20 @@ def sanitize_file(
         data, report = sanitize_docx(src.read_bytes(), policy=policy, languages=languages)
         dst.write_bytes(data)
         return replace(report, source=str(src))
-    text = read_text(src)
+    text, bom, encoding = _decode(src.read_bytes())
     if fmt == "html":
         out, report = sanitize_html(text, policy=policy, languages=languages)
     else:
         report = scan(text, policy=policy, languages=languages)
         out = sanitize(text, policy=policy, languages=languages)
-    dst.write_bytes(out.encode("utf-8", errors="surrogateescape"))
+    dst.write_bytes(bom + out.encode(encoding, _errors(encoding)))
     return replace(report, source=str(src))
 
 
-def files(paths: Iterable[str | PathLike[str]]) -> Iterator[Path]:
+def files(paths: Iterable[str | PathLike[str]], *, every: bool = False) -> Iterator[Path]:
     """The files ``paths`` name: each file as given, and each directory's supported files,
-    recursively and sorted, skipping hidden directories and :data:`SKIPPED_DIRS`."""
+    recursively and sorted, skipping hidden directories and :data:`SKIPPED_DIRS`. With ``every``,
+    unsupported files too."""
     for p in map(Path, paths):
         if not p.is_dir():
             yield p
@@ -157,7 +188,7 @@ def files(paths: Iterable[str | PathLike[str]]) -> Iterator[Path]:
         for root, dirs, names in os.walk(p):
             dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in SKIPPED_DIRS)
             for name in sorted(names):
-                if Path(name).suffix.lower() in FORMATS:
+                if every or Path(name).suffix.lower() in FORMATS:
                     yield Path(root) / name
 
 

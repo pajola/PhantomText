@@ -16,12 +16,13 @@ from dataclasses import dataclass, field
 
 __all__ = ["Rule", "Sheet", "contrast", "parse_color", "parse_declarations", "parse_sheet", "to_px"]
 
-_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 _SIMPLE = re.compile(r"^([a-zA-Z][a-zA-Z0-9-]*|\*)?((?:[.#][\w-]+)*)$")
 _APPEARANCE = frozenset(
     {"opacity", "color", "visibility", "filter", "background", "background-color"}
 )
 _DYNAMIC_PSEUDO = re.compile(r":(hover|focus|focus-within|focus-visible|active|target|checked)")
+
+MAX_NESTING = 16  # at-rules inside at-rules
 
 NAMED = {
     "black": (0, 0, 0), "white": (255, 255, 255), "red": (255, 0, 0), "green": (0, 128, 0),
@@ -36,10 +37,21 @@ NAMED = {
 Color = tuple[float, float, float, float]  # r, g, b in 0-255, alpha in 0-1
 
 
+def _strip_comments(css: str) -> str:
+    out, at = [], 0
+    while (start := css.find("/*", at)) >= 0:
+        out.append(css[at:start])
+        end = css.find("*/", start + 2)
+        if end < 0:  # an unclosed comment runs to the end
+            return "".join(out)
+        at = end + 2
+    return "".join([*out, css[at:]])
+
+
 def parse_declarations(text: str) -> dict[str, str]:
     """``"a: b; c: d !important"`` -> ``{"a": "b", "c": "d"}`` (lower-cased names)."""
     out: dict[str, str] = {}
-    for decl in _COMMENT.sub("", text).split(";"):
+    for decl in _strip_comments(text).split(";"):
         name, sep, value = decl.partition(":")
         if sep and name.strip():
             out[name.strip().lower()] = value.replace("!important", "").strip()
@@ -48,10 +60,12 @@ def parse_declarations(text: str) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class Rule:
+    """One simple selector, with its declarations as ``name -> (order in the sheet, value)``."""
+
     tag: str | None
     classes: frozenset[str]
     id: str | None
-    declarations: dict[str, str]
+    declarations: dict[str, tuple[int, str]] = field(default_factory=dict, compare=False)
 
     def matches(self, tag: str, classes: set[str], id_: str | None) -> bool:
         return (
@@ -63,45 +77,63 @@ class Rule:
 
 @dataclass
 class Sheet:
-    rules: list[Rule] = field(default_factory=list)
+    #: By id, else by one class, else by tag: a large sheet costs an element only what may match.
+    rules: dict[str, dict[Rule, Rule]] = field(default_factory=dict)
+    size: int = 0
     dynamic_classes: set[str] = field(default_factory=set)
     dynamic_ids: set[str] = field(default_factory=set)
 
     def declarations(self, tag: str, classes: set[str], id_: str | None) -> dict[str, str]:
-        out: dict[str, str] = {}
-        for rule in self.rules:
-            if rule.matches(tag, classes, id_):
-                out.update(rule.declarations)
-        return out
+        won: dict[str, tuple[int, str]] = {}
+        for key in (f"#{id_}", *(f".{c}" for c in classes), tag, "*"):
+            for rule in self.rules.get(key, ()):
+                if rule.matches(tag, classes, id_):
+                    for name, ordered in rule.declarations.items():
+                        if name not in won or won[name] < ordered:
+                            won[name] = ordered
+        return {name: value for name, (_, value) in won.items()}
+
+    def add(
+        self, tag: str | None, classes: frozenset[str], id_: str | None, decls: dict[str, str]
+    ) -> None:
+        rule = Rule(tag, classes, id_)
+        key = f"#{id_}" if id_ else f".{min(classes)}" if classes else tag or "*"
+        rule = self.rules.setdefault(key, {}).setdefault(rule, rule)
+        self.size += 1
+        rule.declarations.update({name: (self.size, value) for name, value in decls.items()})
 
     def is_dynamic(self, classes: set[str], id_: str | None) -> bool:
         return bool(classes & self.dynamic_classes) or (id_ is not None and id_ in self.dynamic_ids)
 
 
-def _blocks(css: str) -> list[tuple[str, str]]:
+def _blocks(css: str, nesting: int = 0) -> list[tuple[str, str]]:
     """Top-level ``(prelude, body)`` pairs; an at-rule's nested rules are flattened in."""
     out: list[tuple[str, str]] = []
-    depth, start, prelude = 0, 0, ""
+    depth, start, prelude, begin = 0, 0, "", 0  # begin: where the next prelude starts
     for i, c in enumerate(css):
         if c == "{":
             if depth == 0:
-                prelude, start = re.split(r"[};]", css[:i])[-1].strip(), i + 1
+                prelude, start = css[begin:i].strip(), i + 1
             depth += 1
         elif c == "}" and depth:
             depth -= 1
             if depth == 0:
                 body = css[start:i]
                 if prelude.startswith("@"):
-                    out.extend(_blocks(body) if "{" in body else [])
+                    if "{" in body and nesting < MAX_NESTING:
+                        out.extend(_blocks(body, nesting + 1))
                 else:
                     out.append((prelude, body))
+                begin = i + 1
+        elif c == ";" and depth == 0:
+            begin = i + 1
     return out
 
 
 def parse_sheet(css: str, sheet: Sheet | None = None) -> Sheet:
     """Add the rules of a ``<style>`` block to ``sheet``."""
     sheet = sheet or Sheet()
-    for prelude, body in _blocks(_COMMENT.sub("", css)):
+    for prelude, body in _blocks(_strip_comments(css)):
         decls = parse_declarations(body)
         animated = any(k.startswith(("transition", "animation")) for k in decls)
         repaints = any(k in _APPEARANCE for k in decls)
@@ -117,7 +149,7 @@ def parse_sheet(css: str, sheet: Sheet | None = None) -> Sheet:
             tag = m[1].lower() if m[1] else None
             classes = frozenset(n for kind, n in names if kind == ".")
             ids = [n for kind, n in names if kind == "#"]
-            sheet.rules.append(Rule(tag, classes, ids[0] if ids else None, decls))
+            sheet.add(tag, classes, ids[0] if ids else None, decls)
     return sheet
 
 

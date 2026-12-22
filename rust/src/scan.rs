@@ -575,7 +575,8 @@ impl<'a> Doc<'a> {
     /// NFD Vietnamese and French clean. Past [`MAX_MARKS`] on one base, every mark counts.
     fn find_zalgo(&mut self) {
         let mut base: Option<char> = None;
-        let (mut count, mut first) = (0usize, 0usize);
+        // `from`: the first position on this base not yet marked, so long stacks stay linear.
+        let (mut count, mut from) = (0usize, 0usize);
         for i in 0..self.cps.len() {
             let p = self.cps[i];
             if is_transparent(p.class) {
@@ -592,7 +593,7 @@ impl<'a> Doc<'a> {
                 continue;
             }
             if count == 0 {
-                first = i;
+                from = i;
             }
             count += 1;
             if ('\u{0300}'..='\u{036F}').contains(&p.c) {
@@ -605,7 +606,8 @@ impl<'a> Doc<'a> {
                 }
             }
             if count > MAX_MARKS {
-                self.marks[first..=i].fill(Some((ZALGO, Severity::Medium)));
+                self.marks[from..=i].fill(Some((ZALGO, Severity::Medium)));
+                from = i + 1;
             }
         }
     }
@@ -1146,6 +1148,14 @@ mod tests {
         clean("cafe\u{0301} na\u{0308}ive"); // NFD French
         clean("Vie\u{0323}\u{0302}t Nam o\u{031B}\u{0309}"); // NFD Vietnamese: two marks
         clean("שָׁלוֹם בְּ"); // niqqud, up to three marks
+    }
+
+    #[test]
+    fn a_huge_stack_of_marks_is_one_hit_in_linear_time() {
+        // Quadratic marking took minutes here.
+        let n = 1_000_000;
+        let text = format!("a{}", "\u{0301}".repeat(n));
+        assert_eq!(families(&text), vec![(ZALGO, 1, n + 1)]);
     }
 
     #[test]

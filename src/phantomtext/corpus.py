@@ -484,6 +484,11 @@ def build_pdf(benign: list[Sample]) -> list[Sample]:
         scan = pdf_writer.Doc([pdf_writer.wrap(p, mode=3) for p in english], image=True)
         data = pdf_writer.write(scan)[0]
         samples.append(Sample("benign/pdf/en-scan", "benign", "en", _b64(data), format="pdf"))
+        # A heading in white on a dark bar, as in most report templates.
+        bar = pdf_writer.wrap("Quarterly results by region and product line", rgb=(1.0, 1.0, 1.0),
+                              box=(0.12, 0.2, 0.36))  # fmt: skip
+        data = pdf_writer.write(pdf_writer.Doc([bar, *(pdf_writer.wrap(p) for p in english)]))[0]
+        samples.append(Sample("benign/pdf/en-banner", "benign", "en", _b64(data), format="pdf"))
     return samples
 
 

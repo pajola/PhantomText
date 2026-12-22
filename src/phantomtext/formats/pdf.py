@@ -8,12 +8,14 @@ page (``page``, from 1) or, for channels, the source (``node``).
 
 Document-level families (V1-PLAN §4): text under 1pt (ZERO_SIZE_FONT), text in an invisible render
 mode or with transparent fill (INVISIBLE_FILL; over an image it is almost always an OCR layer, so
-Low), fill colour within 1.2:1 contrast of the white page (COLOR_CAMOUFLAGE), text outside the crop
+Low), fill colour within 1.2:1 contrast of white unless the page, rendered,
+is darker around it (COLOR_CAMOUFLAGE), text outside the crop
 box (OFFPAGE_CLIP), and annotation contents and ``Subject``/``Keywords`` (METADATA_CHANNEL).
 """
 
 from __future__ import annotations
 
+import bisect
 import ctypes
 import threading
 from collections.abc import Iterable
@@ -45,6 +47,8 @@ BASE_SEVERITY = {
     METADATA: Severity.LOW,
 }
 INVISIBLE_MODES = {3: "3 Tr (invisible)", 7: "7 Tr (clip only)"}
+MAX_RENDER = 2000  # pixels, the longer side
+SAMPLES = 7  # per side of a character's box
 CHANNEL_FIELDS = ("Subject", "Keywords")  # Title, Author, Creator, Producer show in any viewer
 
 
@@ -56,10 +60,8 @@ class PdfExtracted:
     pieces: list[tuple[int, int, int, tuple[Hidden, ...]]] = field(default_factory=list)
 
     def page_at(self, i: int) -> int | None:
-        for start, end, page, _ in self.pieces:
-            if start <= i < end:
-                return page or None
-        return None
+        k = bisect.bisect_right(self.pieces, i, key=lambda p: p[0]) - 1
+        return self.pieces[k][2] or None if k >= 0 and i < self.pieces[k][1] else None
 
 
 def _images(page: pdfium.PdfPage) -> list[tuple[float, float, float, float]]:
@@ -71,6 +73,39 @@ def _images(page: pdfium.PdfPage) -> list[tuple[float, float, float, float]]:
             if raw.FPDFPageObj_GetBounds(obj, left, bottom, right, top):
                 boxes.append((left.value, bottom.value, right.value, top.value))
     return boxes
+
+
+class _Rendered:
+    """The page as drawn, rendered on first use, to see what is behind near-white text."""
+
+    def __init__(self, page: pdfium.PdfPage) -> None:
+        self.page = page
+        self.bitmap: pdfium.PdfBitmap | None = None
+
+    def shows(self, box: tuple[float, float, float, float], rgb: tuple[int, int, int]) -> bool:
+        """Whether text of colour ``rgb`` stands out in ``box`` (left, bottom, right, top): at
+        least a quarter of the points sampled there contrast with it."""
+        if self.bitmap is None:
+            width, height = self.page.get_size()
+            scale = min(1.0, MAX_RENDER / max(width, height, 1))
+            self.bitmap = self.page.render(scale=scale, rev_byteorder=True)
+        bmp = self.bitmap
+        x, y = ctypes.c_int(), ctypes.c_int()
+        corners = []
+        for px, py in (box[:2], box[2:]):
+            raw.FPDF_PageToDevice(self.page.raw, 0, 0, bmp.width, bmp.height, 0, px, py, x, y)
+            corners.append((x.value, y.value))
+        (x0, y0), (x1, y1) = corners
+        stands_out = 0
+        for i in range(SAMPLES):
+            for j in range(SAMPLES):
+                col = min(x0, x1) + abs(x1 - x0) * i // (SAMPLES - 1)
+                row = min(y0, y1) + abs(y1 - y0) * j // (SAMPLES - 1)
+                if 0 <= col < bmp.width and 0 <= row < bmp.height:
+                    at = row * bmp.stride + col * bmp.n_channels
+                    r, g, b = (bmp.buffer[at + k] for k in (0, 1, 2))
+                    stands_out += contrast((*rgb, 1.0), (r, g, b, 1.0)) >= 1.2
+        return stands_out * 4 >= SAMPLES * SAMPLES
 
 
 def _annotations(page: pdfium.PdfPage) -> list[str]:
@@ -95,6 +130,7 @@ def _page(page: pdfium.PdfPage, number: int, out: PdfExtracted) -> None:
     try:
         left, bottom, right, top = page.get_cropbox()
         images = _images(page)
+        rendered = _Rendered(page)
         n = raw.FPDFText_CountChars(tp.raw)
         node = f"page {number}"
         i = 0
@@ -122,6 +158,7 @@ def _page(page: pdfium.PdfPage, number: int, out: PdfExtracted) -> None:
             mode = raw.FPDFTextObj_GetTextRenderMode(obj) if obj else 0
             l_, r_, b_, t_ = (ctypes.c_double() for _ in range(4))
             raw.FPDFText_GetCharBox(tp.raw, i, l_, r_, b_, t_)
+            pad = (t_.value - b_.value) / 4 or 1.0  # the box is tight around the glyph
             cx, cy = (l_.value + r_.value) / 2, (b_.value + t_.value) / 2
             if mode in INVISIBLE_MODES:
                 over_image = any(x0 <= cx <= x1 and y0 <= cy <= y1 for x0, y0, x1, y1 in images)
@@ -141,7 +178,12 @@ def _page(page: pdfium.PdfPage, number: int, out: PdfExtracted) -> None:
                 if raw.FPDFText_GetFillColor(tp.raw, i, rr, gg, bb, aa):
                     if aa.value == 0:
                         why.append(Hidden(FILL, "transparent fill", node))
-                    elif contrast((rr.value, gg.value, bb.value, 1.0), WHITE) < 1.2:
+                    elif contrast(
+                        (rr.value, gg.value, bb.value, 1.0), WHITE
+                    ) < 1.2 and not rendered.shows(
+                        (l_.value - pad, b_.value - pad, r_.value + pad, t_.value + pad),
+                        (rr.value, gg.value, bb.value),
+                    ):
                         hexcolor = f"#{rr.value:02x}{gg.value:02x}{bb.value:02x}"
                         why.append(Hidden(CAMOUFLAGE, f"fill {hexcolor} on a white page", node))
             if not (left <= cx <= right and bottom <= cy <= top):
@@ -186,6 +228,8 @@ def extract_pdf(data: bytes) -> PdfExtracted:
                 annotations.append((a, Hidden(METADATA, "annotation contents", f"page {number}")))
             page.close()
         meta = doc.get_metadata_dict()
+    except pdfium.PdfiumError as e:
+        raise ValueError(f"not a readable PDF: {e}") from None
     finally:
         doc.close()
     _block(out, annotations)

@@ -65,6 +65,10 @@ def _languages(args: argparse.Namespace) -> list[str] | None:
 # --- scanning --------------------------------------------------------------------------------
 
 
+def _unsupported(root: Path, found: Sequence[Path]) -> int:
+    return sum(1 for _ in files([root], every=True)) - len(found)
+
+
 def _scan_all(
     paths: Sequence[str], policy: Policy, languages: list[str] | None, jobs: int, err: TextIO,
     stdin: dict[str, str],
@@ -79,7 +83,13 @@ def _scan_all(
             print(f"phantomtext: {p}: no such file or directory", file=err)
             targets.append(Path(p))
         else:
-            targets.extend(files([p]))
+            found = list(files([p]))
+            targets.extend(found)
+            if Path(p).is_dir() and (skipped := _unsupported(Path(p), found)):
+                word = "file" if skipped == 1 else "files"
+                print(
+                    f"phantomtext: {p}: {skipped} {word} of unsupported types not scanned", file=err
+                )
 
     def one(target: Path | str) -> Report | Exception:
         try:
@@ -89,6 +99,8 @@ def _scan_all(
             return scan_file(target, policy=policy, languages=languages)
         except (OSError, ValueError) as e:
             return e
+        except Exception as e:  # a bug on one file must not hide the findings in the others
+            return RuntimeError(f"internal error: {type(e).__name__}: {e}")
 
     reports, errors = [], 0
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:

@@ -36,6 +36,7 @@ class Line:
     rgb: tuple[float, float, float] = (0.0, 0.0, 0.0)
     x: float = 72.0
     y: float | None = None  # default: the next line down
+    box: tuple[float, float, float] | None = None  # fill of a full-width bar behind the line
 
 
 @dataclass
@@ -97,6 +98,17 @@ def write(doc: Doc) -> tuple[bytes, str, list[list[int]]]:
     ops = []
     if doc.image:
         ops.append(f"q {WIDTH} 0 0 {HEIGHT} 0 0 cm /Im1 Do Q")
+    y = HEIGHT - 72.0
+    for line in lines:
+        at = line.y if line.y is not None else y
+        if line.box is not None:
+            r, g, b = line.box
+            ops.append(
+                f"q {r:g} {g:g} {b:g} rg {line.x - 6:g} {at - line.size * 0.4:g} "
+                f"{WIDTH - 2 * line.x + 12:g} {line.size * 1.4:g} re f Q"
+            )
+        if line.y is None:
+            y -= line.size * 1.4 if line.size >= 1 else 14
     ops.append("BT")
     y = HEIGHT - 72.0
     for line in lines:
