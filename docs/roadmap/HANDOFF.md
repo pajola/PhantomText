@@ -10,22 +10,20 @@ is right — correct this file first, say so, then continue.
 
 ## Current position *(verified 2026-12-22)*
 - **Plan:** `V1-PLAN.md`, milestones M0–M5 (ADR-015). Seasons/arcs in `ROADMAP.md` are superseded.
-- **Milestone:** M5 — 1.0.0. M0–M4 and M5a merged (#14–#30). M5b (docs site, `1.0.0rc1`) on `m5/docs`, PR open.
-- **Next release target:** 1.0.0rc1 — the tag is the maintainer's, after the one-time setup in `RELEASING.md`.
-- **Review queue:** 1 (M5b) — at cap.
+- **Milestone:** M5 — 1.0.0. M0–M5b and hardening 1 merged (#14–#32); docs site live. Hardening 2 on `hardening/coverage`, PR open.
+- **Next release target:** 1.0.0rc1 — the tag is the maintainer's, after hardening 2 is merged. The one-time setup is done.
+- **Review queue:** 1 (hardening 2) — at cap.
 
 ## >>> START HERE (next session)
 1. Step 0 verification (`CLAUDE.md`). Rust is needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
-2. If the M5b PR is still open, don't open another arc (review cap). Make the review cheap instead.
-3. **Harden before tagging rc1** (maintainer's decision, 2026-12-22): both parts are written and pushed, stacked:
-   `m5/docs` (#31) ← `hardening/reliability` ← `hardening/coverage`. Open their PRs one at a time, each once
-   the one before is merged (review cap); neither has run in CI yet. Known misses: `docs/formats.md`.
+2. If the hardening 2 PR is still open, don't open another arc (review cap). Make the review cheap instead.
+3. **Don't tag rc1 before hardening 2 is merged** (maintainer's decision, 2026-12-22). Known misses: `docs/formats.md`.
 4. Unblocked meanwhile, on a branch stacked on `hardening/coverage`: CI hygiene (a speed check, Dependabot,
    Actions pinned to commit SHAs).
 
-## Git state *(verified 2026-12-21)*
-- `main` @ `113d4ff` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–d (#19–#23), M3a–e (#24–#28), M4 (#29), M5a (#30); CI green.
-- Suite: 1666 passed, 6 skipped (legacy tests removed) on Python 3.12 (the table tests run on 3.14 only); 40 Rust tests; ruff, mypy, clippy clean.
+## Git state *(verified 2026-12-22)*
+- `main` @ `2cae738` — everything up to hardening 1 (#32).
+- Suite: 1865 passed, 6 skipped on Python 3.12 (the table tests run on 3.14 only); 41 Rust tests; ruff, mypy, clippy clean.
 
 ## Done
 - 2026-08-03 — ARC-001 (governance) + ARC-002 (src layout / hygiene). *(#1, #3)*
@@ -67,14 +65,15 @@ is right — correct this file first, say so, then continue.
 - **2026-12-22 — Hardening 1 (`hardening/reliability`), 2 (`hardening/coverage`).** Hostile input; missed hiding tricks.
 
 ## Next steps
-1. M5b review + merge (enable Pages first, see below).
-2. Hardening parts 1 and 2: PRs, in that order (START HERE §3).
-3. Maintainer: one-time setup in RELEASING.md, then `git tag v1.0.0rc1 && git push origin v1.0.0rc1`.
+1. Hardening 2: review + merge.
+2. Maintainer: `git tag v1.0.0rc1 && git push origin v1.0.0rc1`, then approve the `pypi` deployment.
+3. CI hygiene (START HERE §4), before 1.0.0.
 4. `1.0.0` after two quiet weeks.
 
 ## Open questions / awaiting maintainer
-- M5b PR review. Before merging: *Settings → Pages → Source: GitHub Actions*, or the `docs-deploy` job fails on `main`.
-- Before the first release: the one-time setup in RELEASING.md (PyPI trusted publisher, `pypi` environment).
+- Hardening 2 PR review.
+- Setup, done 2026-12-22: Pages, `pypi` environment with a required reviewer, private vulnerability reporting
+  (all checked on GitHub); PyPI trusted publisher (reported by the maintainer, first exercised by the rc1 tag).
 
 ## Post-mortem: why the project stalled 2026-08-05 → 2026-09-10
 Recorded here so a future session does not recreate the conditions.
