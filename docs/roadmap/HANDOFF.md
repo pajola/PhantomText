@@ -10,21 +10,21 @@ is right — correct this file first, say so, then continue.
 
 ## Current position *(verified 2026-12-21)*
 - **Plan:** `V1-PLAN.md`, milestones M0–M5 (ADR-015). Seasons/arcs in `ROADMAP.md` are superseded.
-- **Milestone:** M2 — Text kernel, split M2a–M2d (V1-PLAN §6). M2–M4 complete (#19–#29). M5a (ADR-018; legacy removed, release pipeline, CHANGELOG, README) on `m5/release`, PR open.
-- **Next release target:** 0.3.0 (end of M2). 0.2.0a2 was skipped by choice.
-- **Review queue:** 1 (M5a) — at cap.
+- **Milestone:** M5 — 1.0.0. M0–M4 and M5a merged (#14–#30). M5b (docs site, `1.0.0rc1`) on `m5/docs`, PR open.
+- **Next release target:** 1.0.0rc1 — the tag is the maintainer's, after the one-time setup in `RELEASING.md`.
+- **Review queue:** 1 (M5b) — at cap.
 
 ## >>> START HERE (next session)
 1. Step 0 verification (`CLAUDE.md`). Rust is needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
-2. If the M5a PR is still open, don't start M5b code (review cap). Make the review cheap instead.
-3. Otherwise **M5b — docs site + 1.0.0rc1**: mkdocs (Material) under `docs/site/` or `docs/` pages:
-   quickstart, concepts (families, severities, languages), policy & config, CLI, Python API, formats,
-   corpus & eval, the detection matrix generated from the registry + eval baseline (with a drift test),
-   GitHub Pages deploy job. Then bump to `1.0.0rc1` and update CHANGELOG; the tag itself is the
-   maintainer's (RELEASING.md), after the one-time PyPI/GitHub setup there.
+2. If the M5b PR is still open, don't open another arc (review cap). Make the review cheap instead.
+3. Otherwise, the next unblocked task is **1.0 hardening**, while rc1 is out for its two weeks: run the
+   `detector-adversary` agent over each family group (INVIS, DECEIVE, HTML, DOCX, PDF), turn every
+   confirmed evasion or false positive into corpus samples (positive or benign), fix what is cheap
+   behind the existing API, and record the rest as known limitations on the docs' Formats page.
+   Fixes only change detection, never the API or family IDs; they ship as `1.0.0rc2` or `1.0.0`.
 
 ## Git state *(verified 2026-12-21)*
-- `main` @ `a30fb33` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–d (#19–#23), M3a–e (#24–#28), M4 (#29).
+- `main` @ `113d4ff` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–d (#19–#23), M3a–e (#24–#28), M4 (#29), M5a (#30); CI green.
 - Suite: 1666 passed, 6 skipped (legacy tests removed) on Python 3.12 (the table tests run on 3.14 only); 40 Rust tests; ruff, mypy, clippy clean.
 
 ## Done
@@ -62,13 +62,17 @@ is right — correct this file first, say so, then continue.
 - **2026-12-21 — M3d (#27).** PDF via pypdfium2; OCR layers over images reported Low.
 - **2026-12-21 — M3e (#28).** `sanitize_file` for text, Markdown, HTML, DOCX. M3 done.
 - **2026-12-21 — M4 (#29).** ADR-017: `Report.source`, `scan_paths`, the `phantomtext` CLI.
+- **2026-12-21 — M5a (#30).** ADR-018: 0.1 API removed, release pipeline, CHANGELOG, README.
+- **2026-12-21 — M5b (PR open).** mkdocs site, generated detection matrix with drift test, Pages deploy, `1.0.0rc1`.
 
 ## Next steps
-1. M5a review + merge.
-2. M5b — docs site, `1.0.0rc1`; maintainer does the one-time PyPI/GitHub setup and pushes the tag.
+1. M5b review + merge (enable Pages first, see below).
+2. Maintainer: one-time setup in RELEASING.md, then `git tag v1.0.0rc1 && git push origin v1.0.0rc1`.
+3. 1.0 hardening (START HERE §3), then `1.0.0` after two quiet weeks.
 
 ## Open questions / awaiting maintainer
-- M5a PR review. Before the first release: the one-time setup in RELEASING.md (PyPI trusted publisher, `pypi` environment).
+- M5b PR review. Before merging: *Settings → Pages → Source: GitHub Actions*, or the `docs-deploy` job fails on `main`.
+- Before the first release: the one-time setup in RELEASING.md (PyPI trusted publisher, `pypi` environment).
 
 ## Post-mortem: why the project stalled 2026-08-05 → 2026-09-10
 Recorded here so a future session does not recreate the conditions.

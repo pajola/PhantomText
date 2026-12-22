@@ -48,6 +48,9 @@ def test_source_has_no_raw_hidden_characters():
         *root.glob("src/phantomtext/**/*.py"),
         *root.glob("tests/*.py"),
         *root.glob("rust/**/*.rs"),
+        *root.glob("docs/*.md"),
+        *root.glob("docs/tools/*.py"),
+        *root.glob("*.md"),
     ]
     bad = {
         str(p.relative_to(root)): sorted(

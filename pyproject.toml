@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "phantomtext"
-version = "0.2.0a1"
+version = "1.0.0rc1"
 description = "Find invisible and deceiving content in text, HTML, DOCX and PDF."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -15,7 +15,7 @@ authors = [
 ]
 keywords = ["text", "obfuscation", "steganography", "injection", "document", "security", "unicode"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Topic :: Security",
@@ -49,6 +49,7 @@ phantomtext = "phantomtext.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/pajola/PhantomText"
+Documentation = "https://pajola.github.io/PhantomText/"
 "Bug Reports" = "https://github.com/pajola/PhantomText/issues"
 Source = "https://github.com/pajola/PhantomText"
 
@@ -95,3 +96,9 @@ warn_unused_ignores = true
 minversion = "7.0"
 testpaths = ["tests", "src/phantomtext/attacks", "src/phantomtext/__init__.py", "src/phantomtext/_scan.py", "src/phantomtext/policy.py", "src/phantomtext/formats"]
 addopts = "-q --doctest-modules"
+
+[dependency-groups]
+docs = [
+    "mkdocs-material>=9.5",
+    "mkdocstrings[python]>=0.26",
+]

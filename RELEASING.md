@@ -8,11 +8,15 @@ How a version reaches PyPI ([ADR-018](docs/decisions/ADR-018-release-policy.md))
    owner `pajola`, repository `PhantomText`, workflow `ci.yml`, environment `pypi`.
 2. **GitHub environment.** Repository *Settings* → *Environments* → new environment `pypi` → *Required
    reviewers*: yourself. Every publish then waits for your click.
+3. **Docs site.** *Settings* → *Pages* → *Source*: **GitHub Actions**. The `docs-deploy` job then
+   publishes `mkdocs build` to <https://pajola.github.io/PhantomText/> on every push to `main`.
 
 ## Each release
 
 1. On a branch: set `version` in `pyproject.toml` (e.g. `1.0.0rc1`), move `CHANGELOG.md`'s *Unreleased*
    section under that version with the current `python -m phantomtext.eval` numbers, merge the PR.
+   If the eval baselines changed, regenerate `docs/detection-matrix.md`
+   (`python docs/tools/detection_matrix.py`; a test fails until you do).
 2. Tag `main` and push the tag:
 
    ```bash

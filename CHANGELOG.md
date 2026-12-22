@@ -6,7 +6,9 @@ family IDs and config keys are stable within a major version; **detection improv
 and each release lists its scores on the ground-truth corpus. Pin a minor (`phantomtext~=1.0.0`) to
 freeze results in CI.
 
-## Unreleased — 1.0.0
+## 1.0.0rc1
+
+The first release candidate for 1.0.0.
 
 A rewrite. 0.1 was the experiment code for *The Hidden Threat in Plain Text* (AISec 2025); 1.0 is a
 detector you can put in front of a RAG pipeline or a CI job.
@@ -32,7 +34,9 @@ detector you can put in front of a RAG pipeline or a CI job.
 - The `phantomtext` command: `scan`, `sanitize`, `eval`, `attack`; text, JSON and SARIF output;
   `--fail-on`; exit codes 0/1/2 ([ADR-017](docs/decisions/ADR-017-cli-and-batch.md)).
 - `phantomtext.attacks`: seeded generators with exact labels for every family above.
-- A ground-truth corpus (19 languages; text, HTML, DOCX, PDF) and `phantomtext eval`.
+- A ground-truth corpus (16 languages plus code, emoji and mixed-script text; text, HTML, DOCX, PDF) and `phantomtext eval`.
+- Documentation at <https://pajola.github.io/PhantomText/>, with a detection matrix generated from
+  the corpus scores.
 
 ### Removed
 - The 0.1 API (`FileScanner`, `FileSanitizer`, `ContentObfuscator`, `ContentInjector`,

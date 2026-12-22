@@ -1,0 +1,67 @@
+site_name: PhantomText
+site_description: Find invisible and deceiving content in text and documents.
+site_url: https://pajola.github.io/PhantomText/
+repo_url: https://github.com/pajola/PhantomText
+repo_name: pajola/PhantomText
+edit_uri: edit/main/docs/
+docs_dir: docs
+strict: true
+
+# docs/ also holds the project's working notes; publish the user docs, the ADRs and the taxonomy.
+exclude_docs: |
+  roadmap/
+  tools/
+
+not_in_nav: |
+  decisions/
+
+theme:
+  name: material
+  logo: assets/phantomText.png
+  favicon: assets/phantomText.png
+  features:
+    - content.code.copy
+    - navigation.sections
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle: {icon: material/brightness-7, name: Dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle: {icon: material/brightness-4, name: Light mode}
+
+nav:
+  - Home: index.md
+  - Quickstart: quickstart.md
+  - Concepts: concepts.md
+  - Configuration: configuration.md
+  - Command line: cli.md
+  - Formats: formats.md
+  - Python API: api.md
+  - Detection matrix: detection-matrix.md
+  - Family reference: spec/TAXONOMY.md
+  - Corpus & evaluation: corpus.md
+  - Performance: performance.md
+  - Threat model: threat-model.md
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            extensions: [docs/tools/griffe_docstrings.py]
+            show_root_heading: true
+            show_source: false
+            docstring_style: sphinx
+            members_order: source
+            filters: ["!^_"]

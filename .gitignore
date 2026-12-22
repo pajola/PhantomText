@@ -37,3 +37,4 @@ env/
 rust/target/
 src/phantomtext/_core*.so
 src/phantomtext/_core*.pyd
+site/
