@@ -38,16 +38,21 @@ detector you can put in front of a RAG pipeline or a CI job.
 - Documentation at <https://pajola.github.io/PhantomText/>, with a detection matrix generated from
   the corpus scores.
 
+- UTF-16 and UTF-32 files (by byte order mark), and plain-text scanning of CSV, JSON, XML, YAML, source code
+  and other text files.
+- Robustness: scan time grows linearly with input size, and damaged files raise `ValueError` (seeded fuzz
+  tests).
+
 ### Removed
 - The 0.1 API (`FileScanner`, `FileSanitizer`, `ContentObfuscator`, `ContentInjector`,
   `phantomtext.legacy`) and its dependencies (PyPDF2, python-docx, beautifulsoup4, lxml, reportlab).
   It remains available as `phantomtext==0.1.1`.
 
-### Detection (corpus: 1,219 samples, 4 formats)
+### Detection (corpus: 1,220 samples, 4 formats)
 | | precision | recall | positives found | benign flagged |
 |---|---|---|---|---|
-| without `languages` | 89.9% | 99.3% | 1131/1132 | 16/87 |
-| with each sample's `languages` | 98.6% | 97.5% | 1126/1132 | 5/87 |
+| without `languages` | 89.9% | 99.3% | 1131/1132 | 16/88 |
+| with each sample's `languages` | 98.6% | 97.5% | 1126/1132 | 5/88 |
 
 The benign flags with languages are legitimate content reported by design (a closed modal, an OCR
 layer, a review comment, `&nbsp;`); see `docs/roadmap/STATUS.md`.

@@ -16,7 +16,7 @@ removed in 1.0 (ADR-018); `phantomtext==0.1.1` keeps it.
 | `Finding` / `Report` schema, JSON, SARIF | ✅ | `core/report.py` (ADR-014) |
 | Rust kernel (PyO3, abi3-py311) + wheels for 7 targets | ✅ | `rust/` — §3a stages 1–4; tables generated from Unicode 16 (`rust/tools/gen_tables.py`, `rust/data/ucd/`) |
 | Text-level attack generators (16 techniques) | ✅ | `phantomtext.attacks` (M1a; `private_use` added in M2a) |
-| Ground-truth corpus: 16 languages plus code, emoji and mixed-script text, 87 benign (9 HTML, 8 DOCX, 10 PDF) + 1132 positive | ✅ | `corpus/`, `phantomtext.corpus` (M1b, M3a–d) |
+| Ground-truth corpus: 16 languages plus code, emoji and mixed-script text, 88 benign (9 HTML, 8 DOCX, 11 PDF) + 1132 positive | ✅ | `corpus/`, `phantomtext.corpus` (M1b, M3a–d) |
 | Eval harness: P/R/F1 per family × format, baseline, CI gate | ✅ | `phantomtext.eval`, `corpus/baseline.json` (M1c) |
 | `pt.scan(text)`: every `PT.INVIS.*` family | ✅ | `_scan.py` + kernel (M2a), with legitimate-use guards (M2b) |
 | `PT.DECEIVE.*`: zalgo, styled, homoglyph, confusable, mixed script | ✅ | kernel stage 3–4 (M2b) |
@@ -24,7 +24,7 @@ removed in 1.0 (ADR-018); `phantomtext==0.1.1` keeps it.
 | Language acceptance (`languages=`), 83 CLDR locales | ✅ | kernel + `rust/data/cldr/` (M2c) |
 | `Policy` (overrides, allowlist, `languages`, TOML discovery) and `sanitize` | ✅ | `policy.py`, `_scan.py`, kernel replacements (M2d, ADR-016) |
 | CLI `phantomtext scan\|sanitize\|eval\|attack`, text/JSON/SARIF, `--fail-on`, exit codes 0/1/2 | ✅ | `cli.py`, ADR-017 (M4) |
-| `scan_file`: `.txt`/`.md`, `.html`/`.htm`, `.docx`, `.pdf` (source or extracted-text offsets; element, part or page) | ✅ | `formats/` (M3a–d) |
+| `scan_file`: `.txt`/`.md` and 51 other text types, UTF-16/32, `.html`/`.htm`, `.docx`, `.pdf` (source or extracted-text offsets; element, part or page) | ✅ | `formats/` (M3a–d) |
 | HTML document-level families (hidden nodes, zero font, fill, camouflage, off-page, metadata) + generators | ✅ | `formats/html.py`, `formats/css.py`, `attacks/html.py` (M3b) |
 | `sanitize_file`: text, Markdown, HTML (in-place edits), DOCX (XML rewrite); PDF report-only | ✅ | `formats/` (M3e) |
 | `scan_paths` (batch, threaded) and `Report.source` (schema 1.1) | ✅ | ADR-017 (M4) |
@@ -44,8 +44,8 @@ Two gates, both in CI, over text, HTML, DOCX and PDF samples:
 
 | | P | R | positives | benign flagged |
 |---|---|---|---|---|
-| `corpus/baseline.json` (no languages) | 89.9% | 99.3% | 1131/1132 | 16/87 |
-| `corpus/baseline-languages.json` (`languages=[sample.lang]`) | 98.6% | 97.5% | 1126/1132 | 5/87 |
+| `corpus/baseline.json` (no languages) | 89.9% | 99.3% | 1131/1132 | 16/88 |
+| `corpus/baseline-languages.json` (`languages=[sample.lang]`) | 98.6% | 97.5% | 1126/1132 | 5/88 |
 
 Every HTML, DOCX and PDF document-level family: 100% recall. Benign flags with languages are all by
 design: `&nbsp;` (en page), a narrow NBSP (de page), `en-shop`'s hidden UI, the English DOCX's review

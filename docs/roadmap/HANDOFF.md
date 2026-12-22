@@ -17,11 +17,17 @@ is right — correct this file first, say so, then continue.
 ## >>> START HERE (next session)
 1. Step 0 verification (`CLAUDE.md`). Rust is needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
 2. If the M5b PR is still open, don't open another arc (review cap). Make the review cheap instead.
-3. Otherwise, the next unblocked task is **1.0 hardening**, while rc1 is out for its two weeks: run the
-   `detector-adversary` agent over each family group (INVIS, DECEIVE, HTML, DOCX, PDF), turn every
-   confirmed evasion or false positive into corpus samples (positive or benign), fix what is cheap
-   behind the existing API, and record the rest as known limitations on the docs' Formats page.
-   Fixes only change detection, never the API or family IDs; they ship as `1.0.0rc2` or `1.0.0`.
+3. **Harden before tagging rc1** (maintainer's decision, 2026-12-22). Part 1, reliability, is on
+   `hardening/reliability`, stacked on `m5/docs`; its PR opens once #31 is merged. Part 2, coverage, is next.
+   Evasions confirmed by probing; each needs corpus samples (positive and benign) before the fix:
+   - HTML: descendant and attribute selectors, `var()`, `hsl()`, `font:` shorthand, `font-size:1px`,
+     near-zero opacity, `filter`, `transform`, `max-height:0`, negative margins, zero-size SVG,
+     `<font color>`, `aria-hidden`, `<noscript>`, `srcdoc`, `::before{content}`; HTML inside Markdown.
+   - DOCX: theme colours, `w:w` scaling, off-page frames, alt text, field codes.
+   - PDF: text shrunk by the matrix or `Tz`, near-zero alpha, clipping, covered text, dark on dark, hidden
+     layers, form fields, XMP. Rendering the page (`formats/pdf.py`, `_Rendered`) can settle most of them.
+   - Text: U+2800, U+17B4/5, U+1D159, enclosed letters, whole-script look-alike words.
+   Record what stays missed on the docs' Formats page.
 
 ## Git state *(verified 2026-12-21)*
 - `main` @ `113d4ff` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–d (#19–#23), M3a–e (#24–#28), M4 (#29), M5a (#30); CI green.
@@ -67,8 +73,9 @@ is right — correct this file first, say so, then continue.
 
 ## Next steps
 1. M5b review + merge (enable Pages first, see below).
-2. Maintainer: one-time setup in RELEASING.md, then `git tag v1.0.0rc1 && git push origin v1.0.0rc1`.
-3. 1.0 hardening (START HERE §3), then `1.0.0` after two quiet weeks.
+2. Hardening parts 1 and 2 (START HERE §3).
+3. Maintainer: one-time setup in RELEASING.md, then `git tag v1.0.0rc1 && git push origin v1.0.0rc1`.
+4. `1.0.0` after two quiet weeks.
 
 ## Open questions / awaiting maintainer
 - M5b PR review. Before merging: *Settings → Pages → Source: GitHub Actions*, or the `docs-deploy` job fails on `main`.

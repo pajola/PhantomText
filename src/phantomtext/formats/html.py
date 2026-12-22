@@ -46,7 +46,10 @@ STANDARD_META = frozenset(
 )  # fmt: skip
 _REF = re.compile(r"&(?:#[xX][0-9a-fA-F]+|#[0-9]+|[A-Za-z][A-Za-z0-9]*);?")
 _NUMERIC = re.compile(r"&#(?:[xX]([0-9a-fA-F]+)|([0-9]+));?")
-_STYLE_BLOCK = re.compile(r"<style\b[^>]*>(.*?)</style\s*>", re.S | re.I)
+_STYLE_OPEN = re.compile(r"<style\b[^>]*>", re.I)
+_STYLE_CLOSE = re.compile(r"</style\s*>", re.I)
+_ATTR = re.compile(r"""([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?""")
+MAX_PATH = 2000  # characters of an element path; deeper elements are named by this ancestor
 _WORD = re.compile(r"[^\W\d_]{2,}")
 NO_SOURCE = (-1, -1)
 
@@ -254,6 +257,7 @@ class _Walker(HTMLParser):
         self.parts: list[str] = []
         self.line_starts = [0, *(m.end() for m in re.finditer("\n", out.source))]
         self.stack: list[_Frame] = [_Frame("", "", Counter(), _Style())]
+        self.open_tags: Counter[str] = Counter()  # of self.stack
         self.pending_break = False
         self.current_node: str | None = None
         self.text_len = 0
@@ -273,6 +277,8 @@ class _Walker(HTMLParser):
         n = parent.children[tag]
         step = tag if n == 1 else f"{tag}:nth-of-type({n})"
         path = f"{parent.path}>{step}" if parent.path else step
+        if len(path) > MAX_PATH:
+            path = parent.path
         attr = dict(attrs)
         self._channels(tag, attr, path)
         if tag in BLOCK:
@@ -280,16 +286,19 @@ class _Walker(HTMLParser):
         if tag not in VOID:
             style = _style_for(tag, attr, path, parent.style, self.sheet)
             self.stack.append(_Frame(tag, path, Counter(), style))
+            self.open_tags[tag] += 1
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)
         if tag not in VOID and self.stack[-1].tag == tag:
             self.stack.pop()
+            self.open_tags[tag] -= 1
 
     def handle_endtag(self, tag: str) -> None:
-        for k in range(len(self.stack) - 1, 0, -1):
-            if self.stack[k].tag == tag:
-                del self.stack[k:]
+        while self.open_tags[tag]:  # ends every element left open inside it
+            closed = self.stack.pop().tag
+            self.open_tags[closed] -= 1
+            if closed == tag:
                 break
         if tag in BLOCK:
             self.pending_break = True
@@ -304,17 +313,15 @@ class _Walker(HTMLParser):
                 (start, start + len(data), data.strip(), Hidden(HIDDEN, "HTML comment", node))
             )
 
-    def _attr_span(self, name: str) -> tuple[int, int] | None:
-        """Source span of attribute ``name``'s value in the tag being handled."""
-        raw = self.get_starttag_text() or ""
-        m = re.search(
-            rf"""\s{re.escape(name)}\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", raw, re.I
-        )
-        if not m:
-            return None
-        g = next(i for i in (1, 2, 3) if m.group(i) is not None)
+    def _attr_spans(self) -> dict[str, tuple[int, int]]:
+        """Source span of each attribute's value in the tag being handled, by lower-case name."""
+        spans: dict[str, tuple[int, int]] = {}
         start = self.here()
-        return start + m.start(g), start + m.end(g)
+        for m in _ATTR.finditer(self.get_starttag_text() or "", 1):
+            for g in (2, 3, 4):
+                if m.group(g) is not None:
+                    spans.setdefault(m[1].lower(), (start + m.start(g), start + m.end(g)))
+        return spans
 
     def _channels(self, tag: str, attrs: dict[str, str | None], path: str) -> None:
         found: list[tuple[str, Hidden]] = []
@@ -330,8 +337,9 @@ class _Walker(HTMLParser):
                 found.append(("content", Hidden(METADATA, f'<meta name="{key}">', path)))
         if tag == "input" and (attrs.get("type") or "").lower() == "hidden" and attrs.get("value"):
             found.append(("value", Hidden(HIDDEN, '<input type="hidden">', path)))
+        spans = self._attr_spans() if found else {}
         for name, why in found:
-            span = self._attr_span(name)
+            span = spans.get(name)
             value = attrs[name] or ""
             if span and word_count(value) >= MIN_WORDS:
                 self.out.channels.append((span[0], span[1], value, why))
@@ -408,8 +416,12 @@ def decode_reference(ref: str) -> str:
 def extract(source: str) -> Extracted:
     """The text of ``source`` as a loader reads it, with a source span per character."""
     sheet = Sheet()
-    for m in _STYLE_BLOCK.finditer(source):
-        parse_sheet(m[1], sheet)
+    at = 0
+    while (start := _STYLE_OPEN.search(source, at)) and (
+        end := _STYLE_CLOSE.search(source, start.end())
+    ):
+        parse_sheet(source[start.end() : end.start()], sheet)
+        at = end.end()
     out = Extracted(source)
     walker = _Walker(out, sheet)
     walker.feed(source)

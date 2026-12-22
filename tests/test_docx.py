@@ -190,7 +190,7 @@ def test_scan_source_checks_types():
 @pytest.mark.parametrize(
     ("data", "error"),
     [
-        (b"not a zip", "not a DOCX"),
+        (b"not a zip", "not a readable DOCX"),
         (
             patched(d.write(d.Doc.of(["x"]))[0], "word/other.xml", "<x/>").replace(
                 b"word/document.xml", b"word/documenX.xml"

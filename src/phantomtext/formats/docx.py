@@ -19,7 +19,9 @@ import bisect
 import io
 import re
 import zipfile
-from collections.abc import Iterable
+import zlib
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from xml.etree import ElementTree as ET
 
@@ -33,6 +35,7 @@ __all__ = ["DocxExtracted", "extract_docx", "scan_docx"]
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 MAX_PART = 64 * 1024 * 1024  # bytes read from one zip entry: a guard against zip bombs
+MAX_TOTAL = 4 * MAX_PART  # and from the whole file
 CORE = (
     ("title", "{http://purl.org/dc/elements/1.1/}title"),
     ("subject", "{http://purl.org/dc/elements/1.1/}subject"),
@@ -80,10 +83,10 @@ class DocxExtracted:
     parts: dict[str, ET.Element] = field(default_factory=dict)
 
     def locate(self, i: int) -> tuple[str, int] | None:
-        for start, end, part, para, _ in self.pieces:
-            if start <= i < end:
-                return part, para
-        return None
+        k = bisect.bisect_right(self.pieces, i, key=lambda p: p[0]) - 1
+        if k < 0 or i >= self.pieces[k][1]:
+            return None
+        return self.pieces[k][2], self.pieces[k][3]
 
 
 def _read(z: zipfile.ZipFile, name: str) -> ET.Element | None:
@@ -256,11 +259,30 @@ class _Collector:
 
 def extract_docx(data: bytes) -> DocxExtracted:
     """The text of a ``.docx`` as a loader reads it, with each run's part and hiding."""
+    with _readable():
+        return _extract(zipfile.ZipFile(io.BytesIO(data)))
+
+
+@contextmanager
+def _readable() -> Iterator[None]:
+    """Turn what a damaged or hostile file raises into ``ValueError``."""
     try:
-        z = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile as e:
-        raise ValueError(f"not a DOCX (zip) file: {e}") from None
+        yield
+    except RecursionError:
+        raise ValueError("not a readable DOCX: nested too deeply") from None
+    except (  # not a zip, bad CRC or data, unknown compression, encryption, malformed XML
+        zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError, ET.ParseError,
+        LookupError,  # an XML declaration naming an unknown encoding
+    ) as e:  # fmt: skip
+        raise ValueError(f"not a readable DOCX: {e}") from None
+
+
+def _extract(z: zipfile.ZipFile) -> DocxExtracted:
     with z:
+        if sum(min(i.file_size, MAX_PART) for i in z.infolist() if i.filename.endswith(".xml")) > (
+            MAX_TOTAL
+        ):
+            raise ValueError(f"larger than {MAX_TOTAL} bytes uncompressed")
         names = set(z.namelist())
         document = _read(z, "word/document.xml")
         if document is None:
@@ -465,7 +487,7 @@ def sanitize_docx(
         if p in touched or (p.startswith("docProps/") and "docProps/*" in touched)
     }
     out = io.BytesIO()
-    with zipfile.ZipFile(io.BytesIO(data)) as src, zipfile.ZipFile(out, "w") as dst:
+    with _readable(), zipfile.ZipFile(io.BytesIO(data)) as src, zipfile.ZipFile(out, "w") as dst:
         for info in src.infolist():
             raw = src.read(info)
             if info.filename in targets:
