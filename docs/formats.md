@@ -28,7 +28,8 @@ Characters are scanned in the text a loader would extract, character references 
 (`&#x200B;`), with offsets into the source file; so are `alt`, `title`, `aria-label`, `placeholder`,
 `<meta>` content and comments.
 
-Styles come from `style` attributes, `<font>` and `bgcolor`, and `<style>` rules: tag, class, id and attribute
+Pages are read as browsers read HTML, `.xhtml` too: `<div/>` doesn't close, declarations with invalid values are
+dropped, and style sheets in comments, `<noscript>` or for print don't count. Styles come from `style` attributes, `<font>` and `bgcolor`, and `<style>` rules: tag, class, id and attribute
 selectors with descendant and child combinators, `!important`, specificity, `var()`. Reported:
 
 - elements with `display: none`, `visibility: hidden` or `hidden`; `<template>`, closed `<dialog>`,
@@ -44,7 +45,8 @@ empties metadata attributes, and replaces flagged characters; the rest of the ma
 
 ## DOCX
 
-Read with the standard library (no `python-docx`): body, tables, text boxes, headers, footers, footnotes,
+Read with the standard library (no `python-docx`), Strict Open XML included. The main document is the part the
+package links to; if `word/document.xml` is another one, both are read. Text comes from the body, tables, text boxes, headers, footers, footnotes,
 endnotes. Checked: hidden (`w:vanish`) runs, fonts under 2pt, letters scaled under 10%, text coloured like
 what's behind it (page, shading, table cell or text box, theme colours included), frames placed off the page,
 comments, tracked deletions and document properties. Sanitizing removes hidden runs, tracked deletions, comment text and reported
@@ -65,7 +67,7 @@ PDF corpus has no Arabic samples: detection in Arabic PDFs is unmeasured.
 ## What isn't detected
 
 - **HTML:** text covered by another element, external stylesheets, scripts, `@media` conditions other than
-  `print`, sibling combinators and pseudo-classes such as `:nth-child()`, `calc()` arithmetic. Text in
+  `print`, nested rules, sibling combinators and pseudo-classes such as `:nth-child()`, `calc()` arithmetic. Text in
   `<style>` and `<script>` (`::before { content }`, JSON-LD) isn't extracted. Not reported, since a reader or a
   screen reader can get to it: `alt`, `title`, `aria-label`, `aria-hidden`, a closed `<details>`, `<title>`.
 - **DOCX:** alternative text and field codes aren't read. White text in a table whose style shades some
@@ -78,5 +80,5 @@ PDF corpus has no Arabic samples: detection in Arabic PDFs is unmeasured.
 ## Limits
 
 Each DOCX part is capped at 64 MiB uncompressed, and the parts together at 256 MiB. A damaged or oversized
-file, or a style sheet too complex to evaluate, raises `ValueError`; the command line reports it, scans the rest, and exits `2`. Files are read whole; scan very large inputs in
+file, a style sheet too complex to evaluate, or a PDF page with too much covered text to check, raises `ValueError`; the command line reports it, scans the rest, and exits `2`. Files are read whole; scan very large inputs in
 chunks with `pt.scan`.

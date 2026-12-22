@@ -31,9 +31,12 @@ from .css import (
     Sheet,
     blend,
     contrast,
+    legacy_color,
     parse_color,
     parse_sheet,
+    print_only,
     resolve,
+    side,
     split,
     to_px,
 )
@@ -57,8 +60,7 @@ STANDARD_META = frozenset(
 )  # fmt: skip
 _REF = re.compile(r"&(?:#[xX][0-9a-fA-F]+|#[0-9]+|[A-Za-z][A-Za-z0-9]*);?")
 _NUMERIC = re.compile(r"&#(?:[xX]([0-9a-fA-F]+)|([0-9]+));?")
-_STYLE_OPEN = re.compile(r"<style\b[^>]*>", re.I)
-_STYLE_CLOSE = re.compile(r"</style\s*>", re.I)
+_STYLE_OPEN = re.compile(r"<style\b", re.I)
 _ATTR = re.compile(r"""([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?""")
 _IDENTIFIER = re.compile(r"[\w.:#/-]+", re.ASCII)  # `data-toggle="wy-nav-top"` isn't text
 _TAG = re.compile(r"<[^<>]*>")
@@ -169,8 +171,10 @@ def _style_for(elements: list[Element], path: str, parent: _Style, sheet: Sheet)
         if len(variables) > MAX_VARIABLES:
             raise ValueError("too many CSS custom properties")
     for name, value in decls.items():
-        if "var(" in value and name not in own:
-            decls[name] = resolve(value, variables)
+        if name not in own:
+            if "var(" in value.lower():
+                value = side(name, resolve(value, variables))
+            decls[name] = value.lower()
     _presentational(tag, attrs, decls)
     s = parent
     dynamic = parent.dynamic or sheet.is_dynamic(el)
@@ -202,9 +206,10 @@ def _style_for(elements: list[Element], path: str, parent: _Style, sheet: Sheet)
         if amount is None:
             continue
         try:
-            opacity *= float(amount.rstrip("%")) / (100 if amount.endswith("%") else 1)
+            share = float(amount.rstrip("%")) / (100 if amount.endswith("%") else 1)
         except ValueError:
             continue
+        opacity *= min(max(share, 0.0), 1.0)
         if opacity <= MIN_OPACITY and faded is None:
             faded = Hidden(FILL, f"{name}: {amount}", path)
     color, color_node = parent.color, parent.color_node
@@ -246,12 +251,12 @@ MAX_VARIABLES = 5000
 
 def _presentational(tag: str, attrs: dict[str, str | None], decls: dict[str, str]) -> None:
     """Colours set by attributes (``<font color>``, ``bgcolor``), which any CSS overrides."""
-    if tag == "font" and attrs.get("color"):
-        decls.setdefault("color", attrs["color"] or "")
-    elif tag == "body" and attrs.get("text"):
-        decls.setdefault("color", attrs["text"] or "")
-    if attrs.get("bgcolor") and "background" not in decls:
-        decls.setdefault("background-color", attrs["bgcolor"] or "")
+    ink = attrs.get({"font": "color", "body": "text"}.get(tag, ""))
+    if ink and (color := legacy_color(ink)):
+        decls.setdefault("color", color)
+    paper = attrs.get("bgcolor")
+    if paper and "background" not in decls and (color := legacy_color(paper)):
+        decls.setdefault("background-color", color)
 
 
 def _shorthand_size(font: str) -> str | None:
@@ -263,21 +268,31 @@ def _shorthand_size(font: str) -> str | None:
     return None
 
 
+def _box(value: str | None) -> float | None:
+    """A width or height in pixels; a percentage is of a size unknown here, unless it's 0."""
+    px = to_px(value) if value else None
+    return None if px and "%" in (value or "") else px
+
+
 def _offpage(decls: dict[str, str], path: str) -> Hidden | None:
     def px(name: str) -> float | None:
         return to_px(decls[name]) if name in decls else None
 
     for name in ("text-indent", "margin-left", "margin-top"):
         v = px(name)
+        if name == "margin-left" and v is not None:
+            v += max(px("padding-left") or 0.0, 0.0)  # a full-width band pads the text back
         if v is not None and v <= FAR:
             return Hidden(OFFPAGE, f"{name}: {decls[name]}", path)
     if decls.get("position") in ("absolute", "fixed", "relative", "sticky"):
-        for side in ("left", "top", "right", "bottom"):
-            v = px(side)
+        for edge in ("left", "top", "right", "bottom"):
+            v = px(edge)
             if v is not None and (v <= FAR or v >= FAR_RIGHT):
-                return Hidden(OFFPAGE, f"{side}: {decls[side]}", path)
+                return Hidden(OFFPAGE, f"{edge}: {decls[edge]}", path)
     clipped = _clips_all(decls)
-    tiny = any(v is not None and v <= 1 for v in (px("width"), px("height")))
+    tiny = any(
+        v is not None and v <= 1 for v in (_box(decls.get("width")), _box(decls.get("height")))
+    )
     if clipped and tiny:
         # The standard "visually hidden" pattern for screen-reader text.
         return Hidden(OFFPAGE, "visually hidden (screen-reader text)", path, Severity.LOW)
@@ -332,10 +347,10 @@ def _collapsed(
                     return Hidden(OFFPAGE, f"transform: {name}({args})", path, level)
     if any(decls.get(k, "").split(" ")[0] in ("hidden", "clip")
            for k in ("overflow", "overflow-x", "overflow-y")):  # fmt: skip
-        for side in ("max-height", "max-width"):
-            limit = to_px(decls[side]) if side in decls else None
+        for limited in ("max-height", "max-width"):
+            limit = _box(decls.get(limited))
             if limit is not None and limit <= 1:
-                return Hidden(OFFPAGE, f"{side}: {decls[side]}", path, level)
+                return Hidden(OFFPAGE, f"{limited}: {decls[limited]}", path, level)
     if tag == "svg" and "0" in (attrs.get("width"), attrs.get("height")):
         # Icon sprites are kept in one; its titles are labels, not text.
         return Hidden(OFFPAGE, "zero-size <svg>", path, Severity.LOW)
@@ -394,7 +409,12 @@ class _Walker(HTMLParser):
         self.sheet = sheet
         self.parts: list[str] = []
         self.line_starts = [0, *(m.end() for m in re.finditer("\n", out.source))]
-        self.stack: list[_Frame] = [_Frame("", "", Counter(), _Style(), Element(""))]
+        # The <html> and <body> a browser adds where the tags are missing: rules apply to them too.
+        root = Element("html")
+        self.implied = [root, Element("body")]
+        self.root_style = _style_for([root], "html", _Style(), sheet)
+        body = _style_for(self.implied, "body", self.root_style, sheet)
+        self.stack: list[_Frame] = [_Frame("", "", Counter(), body, Element(""))]
         self.open_tags: Counter[str] = Counter()  # of self.stack
         self.pending_break = False
         self.current_node: str | None = None
@@ -406,6 +426,30 @@ class _Walker(HTMLParser):
     def here(self) -> int:
         line, col = self.getpos()
         return self.line_starts[line - 1] + col
+
+    def _context(self, tag: str) -> tuple[list[Element], _Style]:
+        """The ancestors of a ``tag`` opened here, <html> and <body> included, and the style it
+        inherits."""
+        style = self.stack[-1].style
+        opened = [f.element for f in self.stack[1:3]]  # the outermost two
+        if not opened:
+            if tag == "html":
+                return [], _Style()
+            if tag in ("head", "body"):
+                return self.implied[:1], self.root_style
+            return self.implied, style
+        ancestors = [f.element for f in self.stack[max(1, len(self.stack) - MAX_DEPTH) :]]
+        if len(self.stack) > MAX_DEPTH:
+            return ancestors, style  # the outermost are out of reach
+        sections = ("head", "body")
+        if opened[0].tag != "html":
+            ancestors = self.implied[: 1 if opened[0].tag in sections else 2] + ancestors
+        elif len(opened) == 1 and tag not in sections:
+            ancestors = [opened[0], self.implied[1]]
+            style = _style_for(ancestors, "body", style, self.sheet)
+        elif len(opened) > 1 and opened[1].tag not in sections:
+            ancestors.insert(1, self.implied[1])
+        return ancestors, style
 
     # --- structure ------------------------------------------------------------------
 
@@ -425,8 +469,8 @@ class _Walker(HTMLParser):
             element = Element(
                 tag, frozenset((attr.get("class") or "").split()), attr.get("id"), attr
             )
-            ancestors = [f.element for f in self.stack[1:][-MAX_DEPTH:]]
-            style = _style_for([*ancestors, element], path, parent.style, self.sheet)
+            ancestors, inherited = self._context(tag)
+            style = _style_for([*ancestors, element], path, inherited, self.sheet)
             self.stack.append(_Frame(tag, path, Counter(), style, element))
             if tag == "iframe" and attr.get("srcdoc") and (why := style.invisible()):
                 inner = _TAG.sub(" ", attr["srcdoc"] or "")
@@ -438,7 +482,10 @@ class _Walker(HTMLParser):
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)
-        if tag not in VOID and self.stack[-1].tag == tag:
+        # `<div/>` is just `<div>` in HTML; only SVG and MathML elements end there. (A script would
+        # swallow the page in a browser; reading on is the safer mistake.)
+        foreign = self.open_tags["svg"] or self.open_tags["math"] or tag in SKIPPED
+        if foreign and tag not in VOID and self.stack[-1].tag == tag:
             self.stack.pop()
             self.open_tags[tag] -= 1
 
@@ -584,15 +631,60 @@ def decode_reference(ref: str) -> str:
     return chr(n)
 
 
+class _Styles(HTMLParser):
+    """The style sheets a browser applies: none in a comment, ``<template>`` or ``<noscript>``, for
+    print only, or in another language."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self.sheets: list[list[str]] = []
+        self.templates = 0
+        self.noscript = self.reading = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.reading = False
+        if tag == "template":
+            self.templates += 1
+        elif tag == "noscript":
+            self.noscript = True
+        elif tag == "style" and not self.templates and not self.noscript:
+            attr = dict(attrs)
+            css = (attr.get("type") or "text/css").strip().lower() == "text/css"
+            if css and not print_only(attr.get("media") or ""):
+                self.reading = True
+                self.sheets.append([])
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in ("template", "noscript"):
+            self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag: str) -> None:
+        self.reading = False
+        if tag == "template":
+            self.templates = max(self.templates - 1, 0)
+        elif tag == "noscript":
+            self.noscript = False
+
+    def handle_data(self, data: str) -> None:
+        if self.reading:
+            self.sheets[-1].append(data)
+
+    def handle_entityref(self, name: str) -> None:
+        self.handle_data(f"&{name};")
+
+    def handle_charref(self, name: str) -> None:
+        self.handle_data(f"&#{name};")
+
+
 def extract(source: str) -> Extracted:
     """The text of ``source`` as a loader reads it, with a source span per character."""
     sheet = Sheet()
-    at = 0
-    while (start := _STYLE_OPEN.search(source, at)) and (
-        end := _STYLE_CLOSE.search(source, start.end())
-    ):
-        parse_sheet(source[start.end() : end.start()], sheet)
-        at = end.end()
+    if _STYLE_OPEN.search(source):
+        styles = _Styles()
+        styles.feed(source)
+        styles.close()
+        for parts in styles.sheets:
+            parse_sheet("".join(parts), sheet)
     out = Extracted(source)
     walker = _Walker(out, sheet)
     walker.feed(source)

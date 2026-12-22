@@ -70,6 +70,8 @@ const MIXED_SCRIPT: Fam = Fam::MixedScript;
 const MAX_MARKS: usize = 3;
 /// Fewer enclosed or raised letters in a row are a label or a unit (`Ⓡ`, `xⁿ`), not a word.
 const MIN_ENCLOSED: usize = 3;
+/// ...and fewer raised letters than this end an abbreviation: `Mˡˡᵉ`, `2ᵉᵐᵉ`, `XVIIIᵉᵐᵉ`.
+const MIN_RAISED_ENDING: usize = 5;
 /// Longest escape sequence taken as one unit; anything longer is cut there.
 pub(crate) const MAX_ESCAPE: usize = 256;
 
@@ -517,13 +519,35 @@ impl<'a> Doc<'a> {
                     continue;
                 }
             }
-            if run.len() < MIN_ENCLOSED {
+            if run.len() < MIN_ENCLOSED
+                || (run.len() < MIN_RAISED_ENDING && self.ends_abbreviation(&run))
+            {
                 for &j in &run {
                     self.marks[j] = None;
                 }
             }
             run.clear();
         }
+    }
+
+    /// Whether a run of enclosed letters is raised and follows what an abbreviation starts with:
+    /// digits, a Roman numeral, or one or two letters.
+    fn ends_abbreviation(&self, run: &[usize]) -> bool {
+        let raised = |w: &[usize]| w[1] == w[0] + 1;
+        if !run.windows(2).all(raised) || !run.iter().all(|&j| self.cps[j].has(t::LETTER)) {
+            return false; // with something hidden inside, or circled
+        }
+        let word: Vec<char> = self.cps[..run[0]]
+            .iter()
+            .rev()
+            .map(|p| p.c)
+            .take_while(|c| c.is_ascii_alphanumeric())
+            .take(16)
+            .collect();
+        !word.is_empty()
+            && (word.iter().all(char::is_ascii_digit)
+                || word.iter().all(|&c| "IVXLCDM".contains(c))
+                || word.len() <= 2)
     }
 
     /// Bidi controls (UAX#9 X1–X8 stack, per paragraph): an override, or an opener or

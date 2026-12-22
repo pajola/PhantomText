@@ -17,6 +17,6 @@ words in non-Latin scripts are checked for look-alikes. The last row is an attac
 and about 70% of the time goes into building their Python objects.
 
 **Documents.** HTML and DOCX extraction run in Python, and PDF in pdfium (one document at a time,
-because pdfium isn't thread-safe). The corpus's documents (short, a few paragraphs) average about 0.7 ms
-for HTML, 0.2 ms for DOCX and 4.6 ms for PDF, extraction included. PDF pages are rendered to check
+because pdfium isn't thread-safe). The corpus's documents (short, a few paragraphs) average about 0.9 ms
+for HTML, 0.3 ms for DOCX and 4.6 ms for PDF, extraction included. PDF pages are rendered to check
 that their words show: two real manuals (19 and 93 pages) took about 16 ms a page.

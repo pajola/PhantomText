@@ -61,6 +61,7 @@ BASE_SEVERITY = {
 INVISIBLE_MODES = {3: "3 Tr (invisible)", 7: "7 Tr (clip only)"}
 MAX_RENDER = 1500  # pixels, the longer side
 MAX_XMP = 1 << 20
+MAX_WORK = 300_000_000  # pixels compared on a page: a guard against hostile files
 MIN_SIZE = 2.0  # points
 MIN_WIDTH = 0.1  # of the normal letter width
 MIN_INK = 60  # of 255: antialiased specks at the edges don't count
@@ -103,6 +104,8 @@ class _Rendered:
     def __init__(self, page: pdfium.PdfPage) -> None:
         self.page = page
         self.bitmaps: dict[bool, pdfium.PdfBitmap] = {}
+        self.pixels: dict[bool, memoryview] = {}
+        self.work = 0
 
     def bitmap(self, color: bool) -> pdfium.PdfBitmap:
         """The page in grey (cheap to search) or, twice as large, in colour (to be sure)."""
@@ -112,7 +115,13 @@ class _Rendered:
             self.bitmaps[color] = self.page.render(
                 scale=scale, grayscale=not color, rev_byteorder=color
             )
+            self.pixels[color] = memoryview(self.bitmaps[color].buffer).cast("B")
         return self.bitmaps[color]
+
+    def spend(self, work: int) -> None:
+        self.work += work
+        if self.work > MAX_WORK:
+            raise ValueError("page too complex to check: too much covered text")
 
     def region(self, box: Box, bmp: pdfium.PdfBitmap) -> tuple[int, int, int, int]:
         """``box`` (page coordinates) as ``(x0, y0, x1, y1)`` pixels, cut at the edges."""
@@ -143,7 +152,8 @@ class _Rendered:
         if not (0 <= x < bmp.width and 0 <= y < bmp.height):
             return None
         at = y * bmp.stride + x * bmp.n_channels
-        return bmp.buffer[at], bmp.buffer[at + 1], bmp.buffer[at + 2]
+        r, g, b = self.pixels[True][at : at + 3]
+        return r, g, b
 
     def blank(self, box: Box) -> tuple[int, int, int] | None:
         """The one colour drawn all over ``box``, or ``None`` if anything shows there."""
@@ -152,15 +162,23 @@ class _Rendered:
             x0, y0, x1, y1 = self.region(box, bmp)
             if x1 - x0 < 2 or y1 - y0 < 2:
                 return None  # too small to judge
-            step = bmp.n_channels
-            for channel in range(min(step, 3)):
-                low, high = 255, 0
-                for y in range(y0, y1):
-                    row = bytes(
-                        bmp.buffer[y * bmp.stride + x0 * step : y * bmp.stride + x1 * step]
-                    )[channel::step]
-                    low, high = min(low, *row), max(high, *row)
-                    if high - low > UNIFORM:
+            pixels, step = self.pixels[color], bmp.n_channels
+            width = (x1 - x0) * step
+            low, high = [255] * min(step, 3), [0] * min(step, 3)
+            seen = b""
+            for y in range(y0, y1):
+                at = y * bmp.stride + x0 * step
+                row = bytes(pixels[at : at + width])
+                if row == seen:  # most rows of a covered word are the same
+                    self.spend(width // 16 + 16)
+                    continue
+                seen = row
+                self.spend(width)
+                for channel in range(min(step, 3)):
+                    values = row[channel::step]
+                    low[channel] = min(low[channel], min(values))
+                    high[channel] = max(high[channel], max(values))
+                    if high[channel] - low[channel] > UNIFORM:
                         return None
         return self._pixel((x0 + x1) // 2, (y0 + y1) // 2)
 
@@ -170,7 +188,7 @@ class _Ink:
     glyphs, and then nothing is hidden, there's just nothing to see)."""
 
     def __init__(self, page: pdfium.PdfPage, obj: object) -> None:
-        self.alpha = b""
+        self.alpha: bytes = b""
         self.width = self.height = 0
         sides = [ctypes.c_float() for _ in range(4)]
         if not raw.FPDFPageObj_GetBounds(obj, *sides):
@@ -202,6 +220,41 @@ class _Ink:
             max(self.alpha[y * self.width + x0 : y * self.width + x1], default=0) > MIN_INK
             for y in range(y0, y1)
         )
+
+
+class _Space:
+    """The coordinates a text object is written in: a form XObject's own, if it's inside one."""
+
+    def __init__(self, obj: object, char: raw.FS_MATRIX) -> None:
+        """``char``: the matrix of one of the object's characters, on the page."""
+        m = raw.FS_MATRIX()
+        self.to: tuple[float, ...] | None = None  # page to object; None: they are the same
+        if not raw.FPDFPageObj_GetMatrix(obj, m):
+            return
+        # char = m x form, so page to object is char^-1 x m.
+        det = char.a * char.d - char.b * char.c
+        if not det or not math.isfinite(det):
+            return
+        ia, ib, ic, id_ = char.d / det, -char.b / det, -char.c / det, char.a / det
+        ie, if_ = -(char.e * ia + char.f * ic), -(char.e * ib + char.f * id_)
+        to = (
+            ia * m.a + ib * m.c, ia * m.b + ib * m.d, ic * m.a + id_ * m.c, ic * m.b + id_ * m.d,
+            ie * m.a + if_ * m.c + m.e, ie * m.b + if_ * m.d + m.f,
+        )  # fmt: skip
+        if any(abs(x - y) > 1e-3 for x, y in zip(to, (1, 0, 0, 1, 0, 0), strict=True)):
+            self.to = to
+
+    def point(self, x: float, y: float) -> tuple[float, float]:
+        if self.to is None:
+            return x, y
+        a, b, c, d, e, f = self.to
+        return a * x + c * y + e, b * x + d * y + f
+
+    def box(self, box: Box) -> Box:
+        if self.to is None:
+            return box
+        xs, ys = zip(*(self.point(x, y) for x in box[::2] for y in box[1::2]), strict=True)
+        return min(xs), min(ys), max(xs), max(ys)
 
 
 def _clip_box(obj: object) -> Box | None:
@@ -301,18 +354,20 @@ def _find_unseen(
     words: list[_Word],
     rendered: _Rendered,
     images: list[Box],
+    spaces: dict[int, _Space],
     node: str,
     out: PdfExtracted,
 ) -> None:
     """Mark the words that have ink of their own, yet leave nothing on the rendered page."""
-    ink: dict[int, _Ink] = {}
+    ink: tuple[int, _Ink] | None = None  # the last object drawn; its words come together
     for w in words:
         behind = rendered.blank(w.box)
         if behind is None:
             continue
-        if w.obj not in ink:
-            ink[w.obj] = _Ink(page, ctypes.cast(w.obj, raw.FPDF_PAGEOBJECT))
-        if not ink[w.obj].within(w.box):
+        if ink is None or ink[0] != w.obj:
+            ink = (w.obj, _Ink(page, ctypes.cast(w.obj, raw.FPDF_PAGEOBJECT)))
+            rendered.spend(ink[1].width * ink[1].height)
+        if not ink[1].within(spaces[w.obj].box(w.box)):
             continue
         if contrast((*w.rgb, 1.0), (*behind, 1.0)) < MIN_CONTRAST:
             why = Hidden(CAMOUFLAGE, "fill #{:02x}{:02x}{:02x} on #{:02x}{:02x}{:02x}".format(
@@ -334,6 +389,7 @@ def _page(page: pdfium.PdfPage, number: int, out: PdfExtracted) -> None:
         rendered = _Rendered(page)
         words: list[_Word] = []
         clips: dict[int, Box | None] = {}
+        spaces: dict[int, _Space] = {}
         n = raw.FPDFText_CountChars(tp.raw)
         node = f"page {number}"
         i = 0
@@ -403,9 +459,10 @@ def _page(page: pdfium.PdfPage, number: int, out: PdfExtracted) -> None:
             elif obj and not why:
                 key = ctypes.cast(obj, ctypes.c_void_p).value or 0
                 if key not in clips:
-                    clips[key] = _clip_box(obj)
+                    clips[key], spaces[key] = _clip_box(obj), _Space(obj, m)
                 clip = clips[key]
-                if clip and not (clip[0] <= cx <= clip[2] and clip[1] <= cy <= clip[3]):
+                ox, oy = spaces[key].point(cx, cy)
+                if clip and not (clip[0] <= ox <= clip[2] and clip[1] <= oy <= clip[3]):
                     why.append(Hidden(OFFPAGE, "clipped away", node))
                 elif not char.isspace() and mode not in INVISIBLE_MODES:
                     box = (l_.value, b_.value, r_.value, t_.value)
@@ -417,7 +474,7 @@ def _page(page: pdfium.PdfPage, number: int, out: PdfExtracted) -> None:
             out.text += char
             out.pieces.append((start, start + 1, number, tuple(why)))
             i += step
-        _find_unseen(page, words, rendered, images, node, out)
+        _find_unseen(page, words, rendered, images, spaces, node, out)
     finally:
         tp.close()
 

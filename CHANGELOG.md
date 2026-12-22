@@ -48,11 +48,11 @@ detector you can put in front of a RAG pipeline or a CI job.
   `phantomtext.legacy`) and its dependencies (PyPDF2, python-docx, beautifulsoup4, lxml, reportlab).
   It remains available as `phantomtext==0.1.1`.
 
-### Detection (corpus: 1,300 samples, 5 formats)
+### Detection (corpus: 1,301 samples, 5 formats)
 | | precision | recall | positives found | benign flagged |
 |---|---|---|---|---|
-| without `languages` | 89.6% | 99.3% | 1202/1203 | 16/97 |
-| with each sample's `languages` | 98.6% | 97.6% | 1197/1203 | 5/97 |
+| without `languages` | 89.6% | 99.3% | 1202/1203 | 16/98 |
+| with each sample's `languages` | 98.6% | 97.6% | 1197/1203 | 5/98 |
 
 The benign flags with languages are legitimate content reported by design (a closed modal, an OCR
 layer, a review comment, `&nbsp;`); see `docs/roadmap/STATUS.md`.

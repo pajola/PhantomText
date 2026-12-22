@@ -23,7 +23,7 @@ is right — correct this file first, say so, then continue.
 
 ## Git state *(verified 2026-12-22)*
 - `main` @ `2cae738` — everything up to hardening 1 (#32).
-- Suite: 1865 passed, 6 skipped on Python 3.12 (the table tests run on 3.14 only); 41 Rust tests; ruff, mypy, clippy clean.
+- Suite: 1936 passed, 6 skipped on Python 3.12 (the table tests run on 3.14 only); 41 Rust tests; ruff, mypy, clippy clean.
 
 ## Done
 - 2026-08-03 — ARC-001 (governance) + ARC-002 (src layout / hygiene). *(#1, #3)*
@@ -65,10 +65,9 @@ is right — correct this file first, say so, then continue.
 - **2026-12-22 — Hardening 1 (`hardening/reliability`), 2 (`hardening/coverage`).** Hostile input; missed hiding tricks.
 
 ## Next steps
-1. Hardening 2: review + merge.
+1. Hardening 2 (#33): code-reviewed, findings fixed; merge.
 2. Maintainer: `git tag v1.0.0rc1 && git push origin v1.0.0rc1`, then approve the `pypi` deployment.
-3. CI hygiene (START HERE §4), before 1.0.0.
-4. `1.0.0` after two quiet weeks.
+3. Everything between rc1 and 1.0.0: [TO-1.0.md](TO-1.0.md).
 
 ## Open questions / awaiting maintainer
 - Hardening 2 PR review.

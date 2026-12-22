@@ -50,8 +50,8 @@ Not detected in this release (IDs reserved): `PT.DOC.CMAP_GLYPH_REMAP`, `PT.DOC.
 
 | | positive samples found | benign samples flagged | findings with no planted label |
 |---|---|---|---|
-| default policy | 1202/1203 | 16/97 | 1314 |
-| with each sample's `languages` | 1197/1203 | 5/97 | 163 |
+| default policy | 1202/1203 | 16/98 | 1314 |
+| with each sample's `languages` | 1197/1203 | 5/98 | 163 |
 
 Reproduce with `phantomtext eval` and `phantomtext eval --languages`; see
 [Corpus & evaluation](corpus.md).

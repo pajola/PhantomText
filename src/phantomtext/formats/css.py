@@ -3,7 +3,8 @@
 Not a CSS engine. Selectors are compounds of ``tag``, ``.class``, ``#id`` and ``[attribute]``
 joined by descendant and child combinators; the cascade follows ``!important``, specificity and
 order. Selectors with sibling combinators or pseudo-classes are skipped (``:root`` is ``html``).
-Custom properties are inherited and ``var()`` is resolved. A rule that animates appearance (a
+Custom properties are inherited and ``var()`` is resolved. A declaration a browser would drop as
+invalid is dropped, for the properties this package reads. A rule that animates appearance (a
 transition or animation), or changes colour, opacity or visibility under a dynamic pseudo-class
 (``:hover``, ``:focus``...), marks its classes and ids as *dynamic*: text they paint invisibly can
 be revealed, as in fade-ins and spoiler tags. (A hover rule that only toggles ``display`` doesn't
@@ -20,7 +21,8 @@ from dataclasses import dataclass, field
 
 __all__ = [
     "Element", "Rule", "Sheet", "blend", "contrast", "parse_color", "parse_declarations",
-    "parse_selector", "parse_sheet", "resolve", "split", "to_px",
+    "legacy_color", "parse_selector", "parse_sheet", "print_only", "resolve", "side", "split",
+    "to_px",
 ]  # fmt: skip
 
 _APPEARANCE = frozenset(
@@ -53,6 +55,42 @@ NAMED = {
     "darkgreen": (0, 100, 0), "darkred": (139, 0, 0), "dimgray": (105, 105, 105),
     "dimgrey": (105, 105, 105), "darkgrey": (169, 169, 169), "darkslategray": (47, 79, 79),
     "midnightblue": (25, 25, 112), "indigo": (75, 0, 130), "olive": (128, 128, 0),
+    "antiquewhite": (250, 235, 215), "aqua": (0, 255, 255), "aquamarine": (127, 255, 212),
+    "bisque": (255, 228, 196), "blanchedalmond": (255, 235, 205), "blueviolet": (138, 43, 226),
+    "brown": (165, 42, 42), "burlywood": (222, 184, 135), "cadetblue": (95, 158, 160),
+    "chartreuse": (127, 255, 0), "chocolate": (210, 105, 30), "coral": (255, 127, 80),
+    "cornflowerblue": (100, 149, 237), "crimson": (220, 20, 60), "cyan": (0, 255, 255),
+    "darkcyan": (0, 139, 139), "darkgoldenrod": (184, 134, 11), "darkkhaki": (189, 183, 107),
+    "darkmagenta": (139, 0, 139), "darkolivegreen": (85, 107, 47), "darkorange": (255, 140, 0),
+    "darkorchid": (153, 50, 204), "darksalmon": (233, 150, 122), "darkseagreen": (143, 188, 143),
+    "darkslateblue": (72, 61, 139), "darkslategrey": (47, 79, 79), "darkturquoise": (0, 206, 209),
+    "darkviolet": (148, 0, 211), "deeppink": (255, 20, 147), "deepskyblue": (0, 191, 255),
+    "dodgerblue": (30, 144, 255), "firebrick": (178, 34, 34), "forestgreen": (34, 139, 34),
+    "fuchsia": (255, 0, 255), "gold": (255, 215, 0), "goldenrod": (218, 165, 32),
+    "greenyellow": (173, 255, 47), "hotpink": (255, 105, 180), "indianred": (205, 92, 92),
+    "khaki": (240, 230, 140), "lawngreen": (124, 252, 0), "lemonchiffon": (255, 250, 205),
+    "lightblue": (173, 216, 230), "lightcoral": (240, 128, 128),
+    "lightgoldenrodyellow": (250, 250, 210), "lightgreen": (144, 238, 144),
+    "lightpink": (255, 182, 193), "lightsalmon": (255, 160, 122), "lightseagreen": (32, 178, 170),
+    "lightskyblue": (135, 206, 250), "lightslategray": (119, 136, 153),
+    "lightslategrey": (119, 136, 153), "lightsteelblue": (176, 196, 222), "lime": (0, 255, 0),
+    "limegreen": (50, 205, 50), "magenta": (255, 0, 255), "mediumaquamarine": (102, 205, 170),
+    "mediumblue": (0, 0, 205), "mediumorchid": (186, 85, 211), "mediumpurple": (147, 112, 219),
+    "mediumseagreen": (60, 179, 113), "mediumslateblue": (123, 104, 238),
+    "mediumspringgreen": (0, 250, 154), "mediumturquoise": (72, 209, 204),
+    "mediumvioletred": (199, 21, 133), "mistyrose": (255, 228, 225), "moccasin": (255, 228, 181),
+    "navajowhite": (255, 222, 173), "olivedrab": (107, 142, 35), "orangered": (255, 69, 0),
+    "orchid": (218, 112, 214), "palegoldenrod": (238, 232, 170), "palegreen": (152, 251, 152),
+    "paleturquoise": (175, 238, 238), "palevioletred": (219, 112, 147),
+    "papayawhip": (255, 239, 213), "peachpuff": (255, 218, 185), "peru": (205, 133, 63),
+    "pink": (255, 192, 203), "plum": (221, 160, 221), "powderblue": (176, 224, 230),
+    "rebeccapurple": (102, 51, 153), "rosybrown": (188, 143, 143), "royalblue": (65, 105, 225),
+    "saddlebrown": (139, 69, 19), "salmon": (250, 128, 114), "sandybrown": (244, 164, 96),
+    "seagreen": (46, 139, 87), "sienna": (160, 82, 45), "skyblue": (135, 206, 235),
+    "slateblue": (106, 90, 205), "slategray": (112, 128, 144), "slategrey": (112, 128, 144),
+    "springgreen": (0, 255, 127), "steelblue": (70, 130, 180), "tan": (210, 180, 140),
+    "thistle": (216, 191, 216), "tomato": (255, 99, 71), "turquoise": (64, 224, 208),
+    "violet": (238, 130, 238), "wheat": (245, 222, 179), "yellowgreen": (154, 205, 50),
 }  # fmt: skip
 
 Color = tuple[float, float, float, float]  # r, g, b in 0-255, alpha in 0-1
@@ -69,20 +107,43 @@ def _strip_comments(css: str) -> str:
     return "".join([*out, css[at:]])
 
 
+_ESCAPE = re.compile(r"\\(?:([0-9a-fA-F]{1,6})[ \t\r\n\f]?|([^\r\n\f]))")
+
+
+def _unescape(text: str) -> str:
+    """CSS escapes decoded: ``n\\6f ne`` is ``none``."""
+
+    def char(m: re.Match[str]) -> str:
+        if m[2]:
+            return m[2]
+        n = int(m[1], 16)
+        return chr(n) if 0 < n <= 0x10FFFF and not 0xD800 <= n <= 0xDFFF else "\ufffd"
+
+    return _ESCAPE.sub(char, text) if "\\" in text else text
+
+
 def _declarations(text: str) -> dict[str, tuple[bool, str]]:
-    """``name -> (important, value)``; the last declaration of a name wins, unless an earlier one
-    is ``!important`` and it isn't. Custom properties (``--x``) keep their case."""
+    """``name -> (important, value)``; the last valid declaration of a name wins, unless an earlier
+    one is ``!important`` and it isn't. Custom properties (``--x``) keep their case; ``margin``,
+    ``padding`` and ``inset`` are given as their four sides."""
     out: dict[str, tuple[bool, str]] = {}
-    for decl in _strip_comments(text).split(";"):
+    text = _strip_comments(text)
+    nested = ";" in text and any(c in text for c in "(\"'")  # `url(data:image/png;base64,...)`
+    for decl in split(text, ";")[::2] if nested else text.split(";"):
         name, sep, value = decl.partition(":")
-        name = name.strip()
+        name = _unescape(name.strip())
         if not sep or not name:
             continue
         name = name if name.startswith("--") else name.lower()
         head, bang, tail = value.rpartition("!")
         important = bool(bang) and tail.strip().lower() == "important"
-        if important or not out.get(name, (False, ""))[0]:
-            out[name] = (important, (head if important else value).strip())
+        value = _unescape((head if important else value).strip())
+        value += ")" * (value.count("(") - value.count(")"))  # the end of the text closes them
+        if not name.startswith("--") and not _valid(name, value.lower()):
+            continue
+        for key in _SIDES.get(name, (name,)):
+            if important or not out.get(key, (False, ""))[0]:
+                out[key] = (important, value if "var(" in value.lower() else side(key, value))
     return out
 
 
@@ -330,6 +391,153 @@ def parse_sheet(css: str, sheet: Sheet | None = None) -> Sheet:
     return sheet
 
 
+# --- validity ----------------------------------------------------------------------------
+
+_EDGES = ("top", "right", "bottom", "left")
+_SIDES = {
+    "margin": tuple(f"margin-{e}" for e in _EDGES),
+    "padding": tuple(f"padding-{e}" for e in _EDGES),
+    "inset": _EDGES,
+}
+_WIDE = frozenset("inherit initial unset revert revert-layer".split())
+_DISPLAY = frozenset(
+    """none contents block inline flow flow-root table flex grid ruby math list-item inline-block
+    inline-flex inline-grid inline-table table-row table-cell table-row-group table-header-group
+    table-footer-group table-column table-column-group table-caption ruby-base ruby-text
+    ruby-base-container ruby-text-container run-in -webkit-box -webkit-inline-box -webkit-flex
+    -webkit-inline-flex""".split()
+)  # fmt: skip
+_OVERFLOW = frozenset("visible hidden clip scroll auto overlay".split())
+_KEYWORDS = {
+    "display": _DISPLAY,
+    "visibility": frozenset({"visible", "hidden", "collapse"}),
+    "position": frozenset({"static", "relative", "absolute", "fixed", "sticky", "-webkit-sticky"}),
+    "overflow": _OVERFLOW, "overflow-x": _OVERFLOW, "overflow-y": _OVERFLOW,
+}  # fmt: skip
+_BOX = frozenset(
+    "auto none min-content max-content fit-content stretch -webkit-fill-available "
+    "-moz-available -webkit-max-content -moz-max-content".split()
+)
+_LENGTHS = {
+    **dict.fromkeys(("width", "height", "max-width", "max-height"), _BOX),
+    **dict.fromkeys((*_SIDES["margin"], *_EDGES), frozenset({"auto"})),
+    **dict.fromkeys(_SIDES["padding"], frozenset()),
+    "text-indent": frozenset({"hanging", "each-line"}),
+}
+_SIZES = frozenset(
+    "xx-small x-small small medium large x-large xx-large xxx-large smaller larger math".split()
+)
+_SYSTEM_FONTS = frozenset("caption icon menu message-box small-caption status-bar".split())
+_SYSTEM_COLORS = frozenset(
+    """currentcolor accentcolor accentcolortext activetext buttonborder buttonface buttontext canvas
+    canvastext field fieldtext graytext highlight highlighttext linktext mark marktext selecteditem
+    selecteditemtext visitedtext window windowtext""".split()
+)
+_BACKGROUND = frozenset(
+    """none repeat repeat-x repeat-y no-repeat round space center left right top bottom cover
+    contain auto fixed scroll local border-box padding-box content-box text / ,""".split()
+)
+_MEASURE = re.compile(
+    r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?(%|px|pt|pc|em|rem|ex|rex|ch|rch|cap|ic|lh"
+    r"|rlh|[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|cm|mm|q|in)?"
+)
+_MATH = re.compile(r"-?[a-z][a-z-]*\(.*\)", re.S)  # calc(), min(), env(), anchor()...
+_EFFECTS = {
+    "transform": re.compile(
+        r"(?:(?:matrix|translate|scale|rotate|skew)(?:3d|x|y|z)?|perspective)\(.*\)", re.S),
+    "filter": re.compile(
+        r"(?:blur|brightness|contrast|drop-shadow|grayscale|hue-rotate|invert|opacity|saturate"
+        r"|sepia|url)\(.*\)", re.S),
+    "clip-path": re.compile(
+        r"(?:inset|circle|ellipse|polygon|path|shape|rect|xywh|url)\(.*\)|[a-z]+-box", re.S),
+    "clip": re.compile(r"rect\(.*\)|auto", re.S),
+}  # fmt: skip
+
+
+def _is_length(token: str) -> bool:
+    m = _MEASURE.fullmatch(token)
+    if m:
+        return m[1] is not None or not token.strip("+-.0")  # only zero needs no unit
+    return _MATH.fullmatch(token) is not None
+
+
+def _is_color(value: str) -> bool:
+    if value in _SYSTEM_COLORS or value == "transparent" or parse_color(value) is not None:
+        return True
+    name, paren, rest = value.partition("(")
+    if not paren or not value.endswith(")"):
+        return False
+    if name in ("rgb", "rgba", "hsl", "hsla", "hwb", "oklab", "oklch"):
+        return "(" in rest or rest.startswith("from ")  # valid, but not evaluated here
+    return name in (
+        "lab",
+        "lch",
+        "color",
+        "color-mix",
+        "light-dark",
+        "device-cmyk",
+        "contrast-color",
+    )
+
+
+def _valid(name: str, value: str) -> bool:
+    """Whether a browser keeps ``name: value`` (lower-case); ``True`` if it isn't read here."""
+    known = name in _KEYWORDS or name in _LENGTHS or name in _SIDES or name in _EFFECTS
+    if not known and name not in ("color", "background", "background-color", "opacity", "font",
+                                  "font-size", "scale", "translate"):  # fmt: skip
+        return True
+    if "var(" in value or value in _WIDE:
+        return True
+    if not value or (len(value) > MAX_VALUE and "url(" not in value):
+        return False
+    if name in ("color", "background-color"):
+        return _is_color(value)
+    if name == "font-size":
+        return value in _SIZES or (_is_length(value) and not value.startswith("-"))
+    if name == "opacity":
+        m = _MEASURE.fullmatch(value)
+        return m[1] in (None, "%") if m else _MATH.fullmatch(value) is not None
+    if len(value) > MAX_VALUE:
+        return True  # an inlined picture
+    tokens = [t for t in split(value, " \t\r\n\f")[::2] if t]
+    if name in _KEYWORDS:
+        return all(t in _KEYWORDS[name] for t in tokens)
+    if name in _LENGTHS:
+        several = name == "text-indent" or len(tokens) == 1
+        return several and all(t in _LENGTHS[name] or _is_length(t) for t in tokens)
+    if name in _SIDES:
+        return len(tokens) <= 4 and all(t == "auto" or _is_length(t) for t in tokens)
+    if name in _EFFECTS:
+        return value == "none" or all(_EFFECTS[name].fullmatch(t) for t in tokens)
+    if name == "font":
+        sizes = (t.partition("/")[0] for t in tokens)
+        return value in _SYSTEM_FONTS or any(s in _SIZES or _is_length(s) for s in sizes)
+    if name in ("scale", "translate"):
+        return value == "none" or all(_MEASURE.fullmatch(t) or _MATH.fullmatch(t) for t in tokens)
+    parts = [p for t in tokens for p in split(t, ",/") if p]
+    return all(
+        p in _BACKGROUND or _is_length(p) or _is_color(p) or _MATH.fullmatch(p) for p in parts
+    )
+
+
+def side(name: str, value: str) -> str:
+    """The value of one side (``margin-left``, ``top``) in a one-to-four-value ``value``."""
+    edge = name.rpartition("-")[2]
+    if edge not in _EDGES:
+        return value
+    tokens = [t for t in split(value, " \t\r\n\f")[::2] if t]
+    if not 2 <= len(tokens) <= 4:
+        return value
+    if len(tokens) < 4:  # left is as right, bottom as top
+        tokens = [*tokens, *tokens[:1], tokens[1]] if len(tokens) == 2 else [*tokens, tokens[1]]
+    return tokens[_EDGES.index(edge)]
+
+
+def print_only(media: str) -> bool:
+    """Whether a ``media`` attribute keeps a style sheet off screens."""
+    return _PRINT.match(f"@media {media.strip()}") is not None
+
+
 # --- values ------------------------------------------------------------------------------
 
 _LENGTH = re.compile(r"^(-?[0-9]*\.?[0-9]+)(px|pt|em|rem|%|vw|vh|cm|mm|in)?$")
@@ -356,12 +564,16 @@ def to_px(value: str, parent_px: float = 16.0) -> float | None:
 def resolve(value: str, variables: dict[str, str]) -> str:
     """``value`` with each ``var(--x, fallback)`` replaced; an unknown one becomes empty."""
     for _ in range(20):
-        start = value.rfind("var(")  # the innermost of nested ones, or the last
+        start = value.lower().rfind("var(")  # the innermost of nested ones, or the last
         if start < 0:
             break
-        end = value.find(")", start)
-        if end < 0:
+        depth, end = 1, start + 4
+        while end < len(value) and depth:  # its own parenthesis, past any in the fallback
+            depth += {"(": 1, ")": -1}.get(value[end], 0)
+            end += 1
+        if depth:
             break
+        end -= 1
         name, _, fallback = value[start + 4 : end].partition(",")
         value = value[:start] + variables.get(name.strip(), fallback.strip()) + value[end + 1 :]
         if len(value) > MAX_VALUE:
@@ -416,7 +628,36 @@ def _from_function(name: str, args: list[str]) -> tuple[float, float, float] | N
     return None
 
 
+def legacy_color(value: str) -> str | None:
+    """The colour an HTML attribute (``bgcolor="ffffff"``) means, as ``#rrggbb`` (HTML §2.3.6:
+    whatever isn't a hex digit reads as 0)."""
+    v = value.strip().lower()
+    if not v or v == "transparent":
+        return None
+    if v in NAMED:
+        return "#{:02x}{:02x}{:02x}".format(*NAMED[v])
+    if re.fullmatch(r"#[0-9a-f]{3}", v):
+        return "#" + "".join(c * 2 for c in v[1:])
+    v = re.sub(r"[^\x00-\uffff]", "00", v)[:128].removeprefix("#")
+    v = re.sub(r"[^0-9a-f]", "0", v) or "0"
+    v += "0" * (-len(v) % 3)
+    n = len(v) // 3
+    parts = [v[i : i + n][-8:] for i in range(0, 3 * n, n)]
+    while len(parts[0]) > 2 and all(p[0] == "0" for p in parts):
+        parts = [p[1:] for p in parts]
+    return "#" + "".join(p[:2].rjust(2, "0") for p in parts)
+
+
 def parse_color(value: str) -> Color | None:
+    """A CSS colour, or ``None`` if it's invalid or of a kind not evaluated here."""
+    color = _parse_color(value)
+    if color is None or not all(map(math.isfinite, color)):
+        return None
+    r, g, b = (min(max(v, 0), 255) for v in color[:3])
+    return (r, g, b, min(max(color[3], 0.0), 1.0))
+
+
+def _parse_color(value: str) -> Color | None:
     v = value.strip().lower()
     if v == "transparent":
         return (0, 0, 0, 0.0)

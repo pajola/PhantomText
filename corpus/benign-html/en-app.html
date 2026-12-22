@@ -10,6 +10,7 @@
     .card > .title { font-size: 1.25rem; transform: translateY(-2px); }
     .panel { max-height: 40rem; overflow: hidden; clip-path: inset(0 round 8px); }
     .table [data-align="right"] { text-align: right; }
+    .narrow { width: 1%; max-width: 5%; overflow: hidden; }
     .hint { opacity: .7; margin-left: -8px; }
   </style>
 </head>
@@ -19,9 +20,9 @@
     <p class="hint">Reported by volunteers around the northern lakes.</p>
     <div class="panel"><p>Three herons and a pair of kingfishers were seen near the boathouse on Tuesday morning.</p></div>
     <p><a class="button" href="/report">Report a new sighting near you</a></p>
-    <table class="table"><tr><th bgcolor="#1f2933"><font color="white">Species seen this week</font></th></tr><tr><td data-align="right">12</td></tr></table>
+    <table class="table"><tr><th bgcolor="#1f2933"><font color="white">Species seen this week</font></th></tr><tr><td class="narrow" data-align="right">Twelve species were seen</td></tr></table>
     <img src="heron.jpg" alt="A grey heron standing in shallow water at dawn, with reeds behind it">
   </main>
-  <noscript>Please enable JavaScript.</noscript>
+  <noscript><style>.hint { display: none; }</style>Please enable JavaScript.</noscript>
 </body>
 </html>
