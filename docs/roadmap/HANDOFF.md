@@ -23,7 +23,7 @@ is right — correct this file first, say so, then continue.
 
 ## Git state *(verified 2026-12-22)*
 - `main` @ `2cae738` — everything up to hardening 1 (#32).
-- Suite: 1936 passed, 6 skipped on Python 3.12 (the table tests run on 3.14 only); 41 Rust tests; ruff, mypy, clippy clean.
+- Suite: 1938 passed, 6 skipped on Python 3.12 (the table tests run on 3.14 only); 42 Rust tests; ruff, mypy, clippy clean.
 
 ## Done
 - 2026-08-03 — ARC-001 (governance) + ARC-002 (src layout / hygiene). *(#1, #3)*

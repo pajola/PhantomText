@@ -9,7 +9,8 @@ Target: two quiet weeks after rc1 is on PyPI. A blocking bug means an `rc2`, and
 - [ ] Install it from PyPI on a clean machine: `pip install --pre phantomtext`, then scan a file of each format.
 
 ## 2. Week one: try it on real files
-- [ ] Scan ordinary Word files: none were available so far, so DOCX has only seen generated samples.
+- [x] Scan DOCX files made by LibreOffice from 106 templates, licences and web pages (two causes of false alarms fixed).
+- [ ] Scan files saved by Microsoft Word itself: none were available so far.
       *Maintainer supplies a folder with nothing confidential in it.*
 - [ ] Scan more real PDFs (12 so far), with figures, forms and scans among them.
 - [ ] Add a clean corpus sample for each false alarm found, then fix it.

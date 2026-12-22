@@ -200,6 +200,22 @@ def test_docx_default_styles():
         assert families(docx(black, styles=styles(xml)), "docx") == []
 
 
+def test_docx_shading_and_frames_from_paragraph_styles():
+    def title(shd="", **kw):
+        xml = (
+            '<w:style w:type="paragraph" w:styleId="Base"><w:pPr>{}</w:pPr></w:style>'
+            '<w:style w:type="paragraph" w:styleId="Title"><w:basedOn w:val="Base"/>{}</w:style>'
+        ).format(kw.get("base", '<w:shd w:val="clear" w:fill="0099FF"/>'), WHITE)
+        p = f'<w:p><w:pPr><w:pStyle w:val="Title"/>{shd}</w:pPr>{run()[5:]}'
+        return families(docx(p, styles=styles(xml)), "docx")
+
+    assert title() == []  # white on the blue of the style
+    assert title('<w:shd w:val="clear" w:fill="auto"/>') == ["COLOR_CAMOUFLAGE"]  # taken off
+    assert title(base="") == ["COLOR_CAMOUFLAGE"]
+    away = '<w:shd w:val="clear" w:fill="0099FF"/><w:framePr w:x="-20000" w:y="1"/>'
+    assert title(base=away) == ["OFFPAGE_CLIP"]
+
+
 def test_strict_docx(tmp_path):
     data = docx(run("<w:vanish/>") + run(text="Hello."), ns=STRICT)
     assert families(data, "docx") == ["INVISIBLE_FILL"]

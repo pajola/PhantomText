@@ -253,6 +253,7 @@ class _Styles:
         self.theme = theme
         self.shaded_tables: set[str] = set()  # table styles that shade some of their cells
         self.rpr: dict[str, ET.Element | None] = {}
+        self.ppr: dict[str, ET.Element | None] = {}
         self.based: dict[str, str] = {}
         self.default_paragraph: str | None = None  # the style of a paragraph that names none
         defaults = root.find(f"{W}docDefaults/{W}rPrDefault/{W}rPr") if root is not None else None
@@ -262,6 +263,7 @@ class _Styles:
             if style.get(f"{W}type") == "paragraph" and _on_attribute(style.get(f"{W}default")):
                 self.default_paragraph = sid
             self.rpr[sid] = style.find(f"{W}rPr")
+            self.ppr[sid] = style.find(f"{W}pPr")
             if (b := style.find(f"{W}basedOn")) is not None:
                 self.based[sid] = b.get(f"{W}val", "")
             if style.get(f"{W}type") == "table" and any(
@@ -284,6 +286,24 @@ class _Styles:
         if style_id not in self.rpr:
             style_id = self.default_paragraph
         return self.props(style_id, self.defaults)
+
+    def paragraph_properties(self, ppr: ET.Element | None) -> ET.Element:
+        """The shading and frame of a paragraph: its own, else the nearest of its styles."""
+        pstyle = ppr.find(f"{W}pStyle") if ppr is not None else None
+        style_id = pstyle.get(f"{W}val") if pstyle is not None else None
+        if style_id not in self.rpr:
+            style_id = self.default_paragraph
+        out = ET.Element(f"{W}pPr")
+        chain: list[str] = []
+        while True:
+            for name in ("shd", "framePr"):
+                el = ppr.find(f"{W}{name}") if ppr is not None else None
+                if el is not None and out.find(f"{W}{name}") is None:
+                    out.append(el)
+            if not style_id or style_id in chain or len(chain) >= 20:
+                return out
+            chain.append(style_id)
+            ppr, style_id = self.ppr.get(style_id), self.based.get(style_id)
 
     def shades(self, table_style: str | None) -> bool:
         for _ in range(20):
@@ -402,9 +422,10 @@ class _Collector:
             ppr = p.find(f"{W}pPr")
             pstyle = ppr.find(f"{W}pStyle") if ppr is not None else None
             base = styles.paragraph(pstyle.get(f"{W}val") if pstyle is not None else None)
-            if fill := _fill(ppr, styles.theme):
+            shown = styles.paragraph_properties(ppr)
+            if fill := _fill(shown, styles.theme):
                 base = replace(base, shading=fill)
-            where = (backgrounds.get(p, background), _off_page(ppr))
+            where = (backgrounds.get(p, background), _off_page(shown))
             self._paragraph(p, part, n, styles, base, where, deleted=None)
 
     def _paragraph(

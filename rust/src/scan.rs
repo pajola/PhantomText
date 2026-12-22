@@ -778,7 +778,7 @@ impl<'a> Doc<'a> {
         } else if let [script] = *scripts {
             // A whole word of look-alikes in another script: `рау` (Cyrillic) in English.
             let d = self.dominant;
-            if script != d && is_lgc(script) && is_lgc(d) {
+            if script != d && is_lgc(script) && is_lgc(d) && !self.is_latin_term(token) {
                 let letters: Vec<usize> = token
                     .iter()
                     .copied()
@@ -794,6 +794,36 @@ impl<'a> Doc<'a> {
         for &j in token {
             self.check_lone_look_alike(j);
         }
+    }
+
+    /// Whether a word is plain ASCII where ASCII belongs in Russian or Greek text: next to a
+    /// Latin word (`Visual Studio Code`, `code.example.org`) or a digit (`14T22`), or a list
+    /// marker (`(ii)`).
+    fn is_latin_term(&self, token: &[usize]) -> bool {
+        const REACH: usize = 24; // how far away the word next to it may end
+        let (Some(&first), Some(&last)) = (token.first(), token.last()) else {
+            return false;
+        };
+        if last - first + 1 != token.len() || !token.iter().all(|&j| self.cps[j].c.is_ascii()) {
+            return false;
+        }
+        let before = || self.cps[..first].iter().rev();
+        let after = || self.cps[last + 1..].iter();
+        let (prev, next) = (before().next().map(|p| p.c), after().next().map(|p| p.c));
+        if [prev, next].iter().flatten().any(char::is_ascii_digit)
+            || (token.len() <= 4 && prev == Some('(') && next == Some(')'))
+        {
+            return true;
+        }
+        // The nearest word on the same line, up to its first letter that is only Latin.
+        fn latin<'a>(cps: impl Iterator<Item = &'a Cp>) -> bool {
+            cps.take(REACH)
+                .take_while(|p| p.c != '\n')
+                .skip_while(|p| !p.letter_or_mark())
+                .take_while(|p| p.c.is_ascii_alphabetic())
+                .any(|p| !is_ambiguous(p))
+        }
+        latin(before()) || latin(after())
     }
 
     /// A non-ASCII Latin or Common character confusable with ASCII (`ǃ` for `!`), or a
@@ -1265,6 +1295,17 @@ mod tests {
         clean("Il CEO di Яндекс ha parlato");
         // In Russian text, Russian words are the norm.
         clean("Он купил сок и хлеб");
+    }
+
+    #[test]
+    fn latin_terms_in_cyrillic_text_are_not_look_alikes() {
+        clean("Скачайте Visual Studio Code. Исходный код открыт");
+        clean("Смотрите https://code.example.org/docs/ на сайте");
+        clean("Условия: (i) гарантии; (ii) ограничения, 2018-11-14T22:39");
+        // A Russian word typed in Latin letters, with Russian around it.
+        assert_eq!(families("Он купил cop и хлеб"), vec![(HOMOGLYPH, 9, 12)]);
+        // Next to a Latin word, but with a Cyrillic letter in it.
+        assert!(!families("Скачайте Studio C\u{043E}de сейчас").is_empty());
     }
 
     #[test]

@@ -5,7 +5,7 @@ No family is merged without ground truth: samples it must catch and benign sampl
 
 ## The corpus
 
-`corpus/manifest.jsonl` holds 1,301 samples: benign paragraphs in 16 languages plus code, emoji and
+`corpus/manifest.jsonl` holds 1,302 samples: benign paragraphs in 16 languages plus code, emoji and
 mixed-script text (and NFD variants),
 benign web pages, and attacks generated from them by `phantomtext.attacks` with a fixed seed, in
 text, Markdown, HTML, DOCX and PDF. Each attack sample carries exact labels: the family and the span it
