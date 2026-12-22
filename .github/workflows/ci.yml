@@ -142,6 +142,37 @@ jobs:
           uv run --no-project phantomtext --version
           uv run --no-project phantomtext scan --no-config probe.txt && exit 1 || test $? -eq 1
 
+  docs:
+    name: Docs (mkdocs --strict)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+      # mkdocstrings reads the source statically: no Rust build needed.
+      - run: uv sync --only-group docs
+      - run: uv run --no-sync mkdocs build --strict
+      - if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  docs-deploy:
+    name: Publish docs to GitHub Pages
+    # Needs Settings > Pages > Source: GitHub Actions (RELEASING.md).
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [docs, test]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
   release:
     name: Publish to PyPI
     # Tags only. Waits for every check, then for the maintainer's approval on the `pypi` environment.

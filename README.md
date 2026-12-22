@@ -12,13 +12,15 @@ with its exact location and severity, quotes any hidden text, and can strip it o
 Python ≥ 3.11 · Rust core · MIT · companion to *The Hidden Threat in Plain Text: Attacking RAG Data
 Loaders* (AISec 2025).
 
-> **1.0 release candidate in preparation.** The 0.1 API (`FileScanner`, `ContentObfuscator`, …) was
-> removed; it stays available as `pip install phantomtext==0.1.1`.
+**Documentation: <https://pajola.github.io/PhantomText/>**
+
+> **1.0 release candidate.** The 0.1 API (`FileScanner`, `ContentObfuscator`, …) was removed; it stays
+> available as `pip install phantomtext==0.1.1`.
 
 ## Install
 
 ```bash
-pip install phantomtext
+pip install --pre phantomtext   # 1.0 release candidate; without --pre you get 0.1.1
 ```
 
 ## Command line
@@ -66,7 +68,8 @@ for r in pt.scan_paths(["docs/"]):
 
 Legitimate uses aren't flagged: emoji sequences, Persian and Indic joiners, Thai word breaks, RTL marks,
 CJK spacing, NFD accents, and — with `languages=["fr"]` — French typography. Every family is measured on
-a ground-truth corpus in 19 languages; see [CHANGELOG.md](CHANGELOG.md) for the current scores.
+a ground-truth corpus in 16 languages; see the
+[detection matrix](https://pajola.github.io/PhantomText/detection-matrix/) for recall per family and format.
 
 ## Configure
 

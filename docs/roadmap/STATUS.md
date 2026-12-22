@@ -4,7 +4,7 @@ What PhantomText can actually do. Update whenever a capability lands. Plan: `V1-
 
 **Legend:** ✅ implemented & tested · 🟡 partial · ☐ planned · ⊘ superseded
 
-_Last updated: 2026-12-21 (M5a)._
+_Last updated: 2026-12-21 (M5b)._
 
 The 0.1 API (`ContentObfuscator`, `ContentInjector`, `FileScanner`, `FileSanitizer`, `phantomtext.legacy`) was
 removed in 1.0 (ADR-018); `phantomtext==0.1.1` keeps it.
@@ -16,7 +16,7 @@ removed in 1.0 (ADR-018); `phantomtext==0.1.1` keeps it.
 | `Finding` / `Report` schema, JSON, SARIF | ✅ | `core/report.py` (ADR-014) |
 | Rust kernel (PyO3, abi3-py311) + wheels for 7 targets | ✅ | `rust/` — §3a stages 1–4; tables generated from Unicode 16 (`rust/tools/gen_tables.py`, `rust/data/ucd/`) |
 | Text-level attack generators (16 techniques) | ✅ | `phantomtext.attacks` (M1a; `private_use` added in M2a) |
-| Ground-truth corpus: 19 languages, 87 benign (9 HTML, 8 DOCX, 10 PDF) + 1132 positive | ✅ | `corpus/`, `phantomtext.corpus` (M1b, M3a–d) |
+| Ground-truth corpus: 16 languages plus code, emoji and mixed-script text, 87 benign (9 HTML, 8 DOCX, 10 PDF) + 1132 positive | ✅ | `corpus/`, `phantomtext.corpus` (M1b, M3a–d) |
 | Eval harness: P/R/F1 per family × format, baseline, CI gate | ✅ | `phantomtext.eval`, `corpus/baseline.json` (M1c) |
 | `pt.scan(text)`: every `PT.INVIS.*` family | ✅ | `_scan.py` + kernel (M2a), with legitimate-use guards (M2b) |
 | `PT.DECEIVE.*`: zalgo, styled, homoglyph, confusable, mixed script | ✅ | kernel stage 3–4 (M2b) |
@@ -31,7 +31,7 @@ removed in 1.0 (ADR-018); `phantomtext==0.1.1` keeps it.
 | `scan_file` for `.docx`: character-level + hidden runs, tiny font, camouflage, comments/deletions/properties; generators | ✅ | `formats/docx.py`, `attacks/docx.py` (M3c) |
 | `scan_file` for `.pdf` (pypdfium2): character-level + tiny text, invisible render modes (OCR layers Low), white text, off-page, annotations/properties; generators | ✅ | `formats/pdf.py`, `attacks/pdf.py` (M3d) |
 | Release pipeline (tag → CI → approved trusted publishing), CHANGELOG, RELEASING | ✅ | `ci.yml`, ADR-018 (M5a) |
-| Docs site | ☐ | M5b |
+| Docs site (mkdocs Material, generated detection matrix, Pages deploy) | ✅ | `mkdocs.yml`, `docs/*.md` (M5b) |
 | Fully offline (no runtime network) | ✅ | ADR-004 |
 
 ## Corpus coverage
