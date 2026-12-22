@@ -59,6 +59,7 @@ plugins:
         python:
           paths: [src]
           options:
+            extensions: [docs/tools/griffe_docstrings.py]
             show_root_heading: true
             show_source: false
             docstring_style: sphinx
