@@ -20,9 +20,10 @@ the machine but invisible or misleading to a person.
 
 - **Prompt injection in visible text.** "Ignore previous instructions" in plain sight is a semantic
   problem; PhantomText doesn't judge meaning.
-- **Rendered appearance.** It reads styles and positions but doesn't render. Text hidden behind an
-  image or by scripts, external stylesheets, or fonts that remap glyphs (`PT.DOC.CMAP_GLYPH_REMAP`,
-  `PT.DOC.OCCLUDED`) isn't detected in 1.0.
+- **Full rendering.** PDF pages are rendered to check that words show. HTML and DOCX aren't: styles and
+  positions are read, so text hidden behind another element, by scripts or by external stylesheets isn't
+  detected. Nor are fonts that remap glyphs (`PT.DOC.CMAP_GLYPH_REMAP`), in any format. The
+  [Formats](formats.md#what-isnt-detected) page lists what is known to be missed.
 - **Images.** OCR layers are recognised, but text drawn only in images isn't read.
 - **Malware.** Files are parsed, not executed; PhantomText is not an antivirus.
 

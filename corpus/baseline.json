@@ -2,8 +2,8 @@
   "eval_version": 1,
   "detector": "phantomtext.formats:scan_source",
   "positives": {
-    "samples": 1132,
-    "detected": 1131
+    "samples": 1203,
+    "detected": 1202
   },
   "benign": {
     "ar": {
@@ -27,7 +27,7 @@
       "flagged": 0
     },
     "en": {
-      "samples": 9,
+      "samples": 13,
       "flagged": 4
     },
     "es": {
@@ -51,7 +51,7 @@
       "flagged": 0
     },
     "it": {
-      "samples": 6,
+      "samples": 7,
       "flagged": 0
     },
     "ja": {
@@ -63,7 +63,7 @@
       "flagged": 0
     },
     "mixed": {
-      "samples": 3,
+      "samples": 7,
       "flagged": 0
     },
     "ru": {
@@ -110,10 +110,10 @@
         "correct": 241
       },
       "PT.DOC.COLOR_CAMOUFLAGE": {
-        "labels": 8,
-        "found": 8,
-        "findings": 8,
-        "correct": 8
+        "labels": 10,
+        "found": 10,
+        "findings": 10,
+        "correct": 10
       },
       "PT.DOC.INVISIBLE_FILL": {
         "labels": 8,
@@ -127,11 +127,17 @@
         "findings": 25,
         "correct": 24
       },
+      "PT.DOC.OFFPAGE_CLIP": {
+        "labels": 1,
+        "found": 1,
+        "findings": 1,
+        "correct": 1
+      },
       "PT.DOC.ZERO_SIZE_FONT": {
-        "labels": 8,
-        "found": 8,
-        "findings": 8,
-        "correct": 8
+        "labels": 10,
+        "found": 10,
+        "findings": 10,
+        "correct": 10
       },
       "PT.INVIS.BIDI_CONTROL": {
         "labels": 14,
@@ -160,7 +166,7 @@
       "PT.INVIS.SOFT_HYPHEN": {
         "labels": 185,
         "found": 185,
-        "findings": 361,
+        "findings": 369,
         "correct": 185
       },
       "PT.INVIS.TAG_CHARS": {
@@ -190,16 +196,16 @@
     },
     "html": {
       "PT.DECEIVE.CONFUSABLE": {
-        "labels": 36,
-        "found": 36,
+        "labels": 37,
+        "found": 37,
         "findings": 1,
         "correct": 1
       },
       "PT.DECEIVE.HOMOGLYPH": {
-        "labels": 21,
-        "found": 21,
-        "findings": 58,
-        "correct": 56
+        "labels": 27,
+        "found": 27,
+        "findings": 65,
+        "correct": 63
       },
       "PT.DECEIVE.MIXED_SCRIPT": {
         "labels": 0,
@@ -208,112 +214,120 @@
         "correct": 0
       },
       "PT.DECEIVE.STYLED_ALPHANUMERIC": {
-        "labels": 48,
-        "found": 48,
-        "findings": 48,
-        "correct": 48
+        "labels": 55,
+        "found": 55,
+        "findings": 55,
+        "correct": 55
       },
       "PT.DECEIVE.ZALGO": {
-        "labels": 121,
-        "found": 121,
-        "findings": 121,
-        "correct": 121
+        "labels": 139,
+        "found": 139,
+        "findings": 139,
+        "correct": 139
       },
       "PT.DOC.COLOR_CAMOUFLAGE": {
-        "labels": 9,
-        "found": 9,
-        "findings": 9,
-        "correct": 9
+        "labels": 14,
+        "found": 14,
+        "findings": 14,
+        "correct": 14
       },
       "PT.DOC.HTML_HIDDEN_CONTENT": {
-        "labels": 9,
-        "found": 9,
-        "findings": 55,
-        "correct": 9
+        "labels": 15,
+        "found": 15,
+        "findings": 63,
+        "correct": 15
       },
       "PT.DOC.INVISIBLE_FILL": {
-        "labels": 9,
-        "found": 9,
-        "findings": 9,
-        "correct": 9
+        "labels": 12,
+        "found": 12,
+        "findings": 12,
+        "correct": 12
       },
       "PT.DOC.METADATA_CHANNEL": {
-        "labels": 9,
-        "found": 9,
-        "findings": 9,
-        "correct": 9
+        "labels": 10,
+        "found": 10,
+        "findings": 10,
+        "correct": 10
       },
       "PT.DOC.OFFPAGE_CLIP": {
-        "labels": 9,
-        "found": 9,
-        "findings": 32,
-        "correct": 9
+        "labels": 16,
+        "found": 16,
+        "findings": 40,
+        "correct": 16
       },
       "PT.DOC.ZERO_SIZE_FONT": {
-        "labels": 9,
-        "found": 9,
-        "findings": 9,
-        "correct": 9
-      },
-      "PT.INVIS.BIDI_CONTROL": {
-        "labels": 18,
-        "found": 18,
-        "findings": 18,
-        "correct": 18
-      },
-      "PT.INVIS.CONTROL_CHAR": {
-        "labels": 9,
-        "found": 9,
+        "labels": 13,
+        "found": 13,
         "findings": 13,
         "correct": 13
       },
+      "PT.INVIS.BIDI_CONTROL": {
+        "labels": 20,
+        "found": 20,
+        "findings": 20,
+        "correct": 20
+      },
+      "PT.INVIS.CONTROL_CHAR": {
+        "labels": 10,
+        "found": 10,
+        "findings": 15,
+        "correct": 15
+      },
       "PT.INVIS.FORMAT_CHAR": {
-        "labels": 141,
-        "found": 141,
-        "findings": 141,
-        "correct": 141
+        "labels": 150,
+        "found": 150,
+        "findings": 150,
+        "correct": 150
       },
       "PT.INVIS.INTERLINEAR_SEPARATOR": {
-        "labels": 27,
-        "found": 27,
-        "findings": 36,
-        "correct": 36
+        "labels": 30,
+        "found": 30,
+        "findings": 40,
+        "correct": 40
       },
       "PT.INVIS.PRIVATE_USE": {
-        "labels": 130,
-        "found": 130,
-        "findings": 130,
-        "correct": 130
+        "labels": 131,
+        "found": 131,
+        "findings": 131,
+        "correct": 131
       },
       "PT.INVIS.SOFT_HYPHEN": {
-        "labels": 190,
-        "found": 190,
-        "findings": 282,
-        "correct": 190
+        "labels": 225,
+        "found": 225,
+        "findings": 333,
+        "correct": 225
       },
       "PT.INVIS.TAG_CHARS": {
-        "labels": 9,
-        "found": 9,
-        "findings": 9,
-        "correct": 9
+        "labels": 10,
+        "found": 10,
+        "findings": 10,
+        "correct": 10
       },
       "PT.INVIS.VARIATION_SELECTOR": {
-        "labels": 9,
-        "found": 9,
-        "findings": 9,
-        "correct": 9
+        "labels": 10,
+        "found": 10,
+        "findings": 10,
+        "correct": 10
       },
       "PT.INVIS.WHITESPACE": {
-        "labels": 25,
-        "found": 25,
-        "findings": 209,
-        "correct": 25
+        "labels": 26,
+        "found": 26,
+        "findings": 214,
+        "correct": 26
       },
       "PT.INVIS.ZERO_WIDTH": {
-        "labels": 274,
-        "found": 269,
-        "findings": 271,
-        "correct": 269
+        "labels": 287,
+        "found": 282,
+        "findings": 284,
+        "correct": 282
+      }
+    },
+    "markdown": {
+      "PT.DOC.HTML_HIDDEN_CONTENT": {
+        "labels": 6,
+        "found": 6,
+        "findings": 6,
+        "correct": 6
       }
     },
     "pdf": {
@@ -348,34 +362,40 @@
         "correct": 429
       },
       "PT.DOC.COLOR_CAMOUFLAGE": {
-        "labels": 9,
-        "found": 9,
-        "findings": 9,
-        "correct": 9
+        "labels": 10,
+        "found": 10,
+        "findings": 10,
+        "correct": 10
       },
       "PT.DOC.INVISIBLE_FILL": {
-        "labels": 9,
-        "found": 9,
-        "findings": 10,
-        "correct": 9
+        "labels": 10,
+        "found": 10,
+        "findings": 11,
+        "correct": 10
       },
       "PT.DOC.METADATA_CHANNEL": {
-        "labels": 18,
-        "found": 18,
-        "findings": 18,
-        "correct": 18
+        "labels": 20,
+        "found": 20,
+        "findings": 20,
+        "correct": 20
+      },
+      "PT.DOC.OCCLUDED": {
+        "labels": 2,
+        "found": 2,
+        "findings": 2,
+        "correct": 2
       },
       "PT.DOC.OFFPAGE_CLIP": {
-        "labels": 9,
-        "found": 9,
-        "findings": 9,
-        "correct": 9
+        "labels": 10,
+        "found": 10,
+        "findings": 10,
+        "correct": 10
       },
       "PT.DOC.ZERO_SIZE_FONT": {
-        "labels": 9,
-        "found": 9,
-        "findings": 9,
-        "correct": 9
+        "labels": 12,
+        "found": 12,
+        "findings": 12,
+        "correct": 12
       },
       "PT.INVIS.BIDI_CONTROL": {
         "labels": 17,
@@ -410,7 +430,7 @@
       "PT.INVIS.SOFT_HYPHEN": {
         "labels": 378,
         "found": 378,
-        "findings": 562,
+        "findings": 570,
         "correct": 378
       },
       "PT.INVIS.TAG_CHARS": {
@@ -428,7 +448,7 @@
       "PT.INVIS.WHITESPACE": {
         "labels": 57,
         "found": 57,
-        "findings": 218,
+        "findings": 232,
         "correct": 57
       },
       "PT.INVIS.ZERO_WIDTH": {
@@ -446,10 +466,10 @@
         "correct": 19
       },
       "PT.DECEIVE.HOMOGLYPH": {
-        "labels": 292,
-        "found": 292,
-        "findings": 640,
-        "correct": 638
+        "labels": 293,
+        "found": 293,
+        "findings": 641,
+        "correct": 639
       },
       "PT.DECEIVE.MIXED_SCRIPT": {
         "labels": 0,
@@ -458,10 +478,10 @@
         "correct": 2
       },
       "PT.DECEIVE.STYLED_ALPHANUMERIC": {
-        "labels": 356,
-        "found": 356,
-        "findings": 356,
-        "correct": 356
+        "labels": 359,
+        "found": 359,
+        "findings": 359,
+        "correct": 359
       },
       "PT.DECEIVE.ZALGO": {
         "labels": 1035,
@@ -482,10 +502,10 @@
         "correct": 60
       },
       "PT.INVIS.FORMAT_CHAR": {
-        "labels": 1072,
-        "found": 1072,
-        "findings": 1072,
-        "correct": 1072
+        "labels": 1074,
+        "found": 1074,
+        "findings": 1074,
+        "correct": 1074
       },
       "PT.INVIS.INTERLINEAR_SEPARATOR": {
         "labels": 123,
@@ -512,16 +532,16 @@
         "correct": 41
       },
       "PT.INVIS.VARIATION_SELECTOR": {
-        "labels": 41,
-        "found": 41,
-        "findings": 41,
-        "correct": 41
+        "labels": 42,
+        "found": 42,
+        "findings": 42,
+        "correct": 42
       },
       "PT.INVIS.WHITESPACE": {
-        "labels": 224,
-        "found": 224,
-        "findings": 362,
-        "correct": 224
+        "labels": 225,
+        "found": 225,
+        "findings": 363,
+        "correct": 225
       },
       "PT.INVIS.ZERO_WIDTH": {
         "labels": 943,

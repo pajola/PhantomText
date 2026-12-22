@@ -18,7 +18,13 @@ from phantomtext.eval import RELATED
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / "docs" / "detection-matrix.md"
-FORMATS = [("text", "Text"), ("html", "HTML"), ("docx", "DOCX"), ("pdf", "PDF")]
+FORMATS = [
+    ("text", "Text"),
+    ("markdown", "Markdown"),
+    ("html", "HTML"),
+    ("docx", "DOCX"),
+    ("pdf", "PDF"),
+]
 GROUPS = [
     ("Invisible characters", INVIS),
     ("Deceiving characters", DECEIVE),

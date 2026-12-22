@@ -8,7 +8,7 @@ is right — correct this file first, say so, then continue.
 
 ---
 
-## Current position *(verified 2026-12-21)*
+## Current position *(verified 2026-12-22)*
 - **Plan:** `V1-PLAN.md`, milestones M0–M5 (ADR-015). Seasons/arcs in `ROADMAP.md` are superseded.
 - **Milestone:** M5 — 1.0.0. M0–M4 and M5a merged (#14–#30). M5b (docs site, `1.0.0rc1`) on `m5/docs`, PR open.
 - **Next release target:** 1.0.0rc1 — the tag is the maintainer's, after the one-time setup in `RELEASING.md`.
@@ -17,17 +17,11 @@ is right — correct this file first, say so, then continue.
 ## >>> START HERE (next session)
 1. Step 0 verification (`CLAUDE.md`). Rust is needed: `export PATH="$HOME/.cargo/bin:$PATH"`.
 2. If the M5b PR is still open, don't open another arc (review cap). Make the review cheap instead.
-3. **Harden before tagging rc1** (maintainer's decision, 2026-12-22). Part 1, reliability, is on
-   `hardening/reliability`, stacked on `m5/docs`; its PR opens once #31 is merged. Part 2, coverage, is next.
-   Evasions confirmed by probing; each needs corpus samples (positive and benign) before the fix:
-   - HTML: descendant and attribute selectors, `var()`, `hsl()`, `font:` shorthand, `font-size:1px`,
-     near-zero opacity, `filter`, `transform`, `max-height:0`, negative margins, zero-size SVG,
-     `<font color>`, `aria-hidden`, `<noscript>`, `srcdoc`, `::before{content}`; HTML inside Markdown.
-   - DOCX: theme colours, `w:w` scaling, off-page frames, alt text, field codes.
-   - PDF: text shrunk by the matrix or `Tz`, near-zero alpha, clipping, covered text, dark on dark, hidden
-     layers, form fields, XMP. Rendering the page (`formats/pdf.py`, `_Rendered`) can settle most of them.
-   - Text: U+2800, U+17B4/5, U+1D159, enclosed letters, whole-script look-alike words.
-   Record what stays missed on the docs' Formats page.
+3. **Harden before tagging rc1** (maintainer's decision, 2026-12-22): both parts are written and pushed, stacked:
+   `m5/docs` (#31) ← `hardening/reliability` ← `hardening/coverage`. Open their PRs one at a time, each once
+   the one before is merged (review cap); neither has run in CI yet. Known misses: `docs/formats.md`.
+4. Unblocked meanwhile, on a branch stacked on `hardening/coverage`: CI hygiene (a speed check, Dependabot,
+   Actions pinned to commit SHAs).
 
 ## Git state *(verified 2026-12-21)*
 - `main` @ `113d4ff` — plan (#14), M0 (#15), M1a–c (#16–#18), M2a–d (#19–#23), M3a–e (#24–#28), M4 (#29), M5a (#30); CI green.
@@ -70,10 +64,11 @@ is right — correct this file first, say so, then continue.
 - **2026-12-21 — M4 (#29).** ADR-017: `Report.source`, `scan_paths`, the `phantomtext` CLI.
 - **2026-12-21 — M5a (#30).** ADR-018: 0.1 API removed, release pipeline, CHANGELOG, README.
 - **2026-12-21 — M5b (PR open).** mkdocs site, generated detection matrix with drift test, Pages deploy, `1.0.0rc1`.
+- **2026-12-22 — Hardening 1 (`hardening/reliability`), 2 (`hardening/coverage`).** Hostile input; missed hiding tricks.
 
 ## Next steps
 1. M5b review + merge (enable Pages first, see below).
-2. Hardening parts 1 and 2 (START HERE §3).
+2. Hardening parts 1 and 2: PRs, in that order (START HERE §3).
 3. Maintainer: one-time setup in RELEASING.md, then `git tag v1.0.0rc1 && git push origin v1.0.0rc1`.
 4. `1.0.0` after two quiet weeks.
 

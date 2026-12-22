@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from xml.sax.saxutils import escape
 
 from ..core.report import Span
 from ._result import AttackResult, Label, rng
@@ -24,6 +25,8 @@ __all__ = [
 WIDTH, HEIGHT = 612, 792
 LINE_CHARS = 90
 INFO_FIELDS = ("Title", "Author", "Subject", "Keywords")
+#: Codes with a visible glyph in WinAnsi Helvetica, so that every character but a space has ink.
+CODES = (*range(0x21, 0x7F), *range(0xA1, 0xAD), *range(0xAE, 0x100))
 
 
 @dataclass(frozen=True)
@@ -37,6 +40,10 @@ class Line:
     x: float = 72.0
     y: float | None = None  # default: the next line down
     box: tuple[float, float, float] | None = None  # fill of a full-width bar behind the line
+    before: str = ""  # content operators run before the line and undone after it: `.01 0 0 .01 ...`
+    after: str = ""  # ...and right after it: a shape painted over it
+    alpha: float | None = None  # fill opacity
+    hidden_layer: bool = False  # on a layer (optional content group) that's switched off
 
 
 @dataclass
@@ -45,6 +52,8 @@ class Doc:
     annotations: list[str] = field(default_factory=list)
     info: dict[str, str] = field(default_factory=dict)  # keys from INFO_FIELDS
     image: bool = False  # a full-page image under the text (a scanned page)
+    fields: list[str] = field(default_factory=list)  # values of hidden form fields
+    xmp: str = ""  # dc:description in the XMP metadata
 
     @classmethod
     def of(cls, paragraphs: Sequence[str], **kw: object) -> Doc:
@@ -71,9 +80,10 @@ def _pdf_string(s: str) -> str:
 def write(doc: Doc) -> tuple[bytes, str, list[list[int]]]:
     """``(pdf bytes, extracted text, per paragraph: text offset of each character + end)``."""
     lines = [line for para in doc.paragraphs for line in para]
-    chars = sorted({c for line in lines for c in line.text})
-    fonts = [chars[i : i + 255] for i in range(0, len(chars), 255)] or [[]]
-    where = {c: (f, i + 1) for f, chunk in enumerate(fonts) for i, c in enumerate(chunk)}
+    chars = sorted({c for line in lines for c in line.text} - {" "})
+    fonts = [chars[i : i + len(CODES)] for i in range(0, len(chars), len(CODES))] or [[]]
+    where = {c: (f, CODES[i]) for f, chunk in enumerate(fonts) for i, c in enumerate(chunk)}
+    where[" "] = (0, 0x20)
 
     # Text layout, as the reader will extract it.
     index: list[list[int]] = []
@@ -88,14 +98,16 @@ def write(doc: Doc) -> tuple[bytes, str, list[list[int]]]:
         positions.append(len(text))
         index.append(positions)
     for block in (
-        doc.annotations,
-        [doc.info[k] for k in INFO_FIELDS if k in doc.info and k in ("Subject", "Keywords")],
+        doc.annotations + doc.fields,
+        [doc.info[k] for k in INFO_FIELDS if k in doc.info and k in ("Subject", "Keywords")]
+        + ([doc.xmp] if doc.xmp else []),
     ):
         if block:
             text += ("\n\n" if text else "") + "\n".join(block)
 
     # Content stream: one Tm per line, each line's runs grouped by font.
     ops = []
+    alphas = sorted({line.alpha for line in lines if line.alpha is not None})
     if doc.image:
         ops.append(f"q {WIDTH} 0 0 {HEIGHT} 0 0 cm /Im1 Do Q")
     y = HEIGHT - 72.0
@@ -114,6 +126,14 @@ def write(doc: Doc) -> tuple[bytes, str, list[list[int]]]:
     for line in lines:
         y_here = line.y if line.y is not None else y
         r, g, b = line.rgb
+        apart = line.before or line.after or line.alpha is not None or line.hidden_layer
+        if apart:
+            ops.append("ET q")
+            if line.hidden_layer:
+                ops.append("/OC /Layer BDC")
+            if line.alpha is not None:
+                ops.append(f"/A{alphas.index(line.alpha)} gs")
+            ops.append(f"{line.before} BT")
         ops.append(f"{line.mode} Tr {r:g} {g:g} {b:g} rg 1 0 0 1 {line.x:g} {y_here:g} Tm")
         run_font, run = None, ""
         for c in line.text + "\0":
@@ -124,6 +144,8 @@ def write(doc: Doc) -> tuple[bytes, str, list[list[int]]]:
             run_font = f
             if f is not None:
                 run += f"{code:02X}"
+        if apart:
+            ops.append(f"ET {line.after} {'EMC ' if line.hidden_layer else ''}Q BT")
         if line.y is None:
             y -= line.size * 1.4 if line.size >= 1 else 14
     ops.append("ET")
@@ -140,17 +162,19 @@ def write(doc: Doc) -> tuple[bytes, str, list[list[int]]]:
     font_ids = []
     for chunk in fonts:
         cmap_lines = "\n".join(
-            f"<{i + 1:02X}> <{c.encode('utf-16-be').hex().upper()}>" for i, c in enumerate(chunk)
+            f"<{code:02X}> <{c.encode('utf-16-be').hex().upper()}>"
+            for code, c in [(0x20, " "), *zip(CODES, chunk, strict=False)]
         )
         cmap = (
             "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /PT def "
-            f"1 begincodespacerange <00> <FF> endcodespacerange {len(chunk)} beginbfchar\n"
+            f"1 begincodespacerange <00> <FF> endcodespacerange {len(chunk) + 1} beginbfchar\n"
             f"{cmap_lines}\nendbfchar endcmap CMapName currentdict /CMap defineresource pop end end"
         )
         to_unicode = add(f"<< /Length {len(cmap.encode('latin-1'))} >>\nstream\n{cmap}\nendstream")
         font_ids.append(
             add(
-                f"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode {to_unicode} 0 R >>"
+                f"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica "
+                f"/Encoding /WinAnsiEncoding /ToUnicode {to_unicode} 0 R >>"
             )
         )
     image_ref = ""
@@ -164,13 +188,43 @@ def write(doc: Doc) -> tuple[bytes, str, list[list[int]]]:
         add(f"<< /Type /Annot /Subtype /Text /Rect [500 700 520 720] /Contents {_pdf_string(a)} >>")
         for a in doc.annotations
     ]
+    fields = [
+        add(
+            f"<< /Type /Annot /Subtype /Widget /FT /Tx /T (f{i}) /F 2 /Rect [0 0 0 0] "
+            f"/V {_pdf_string(v)} >>"
+        )
+        for i, v in enumerate(doc.fields)
+    ]
+    annots += fields
+    catalog_extra = ""
+    if fields:
+        catalog_extra += f" /AcroForm << /Fields [{' '.join(f'{f} 0 R' for f in fields)}] >>"
+    if doc.xmp:
+        packet = (
+            '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF '
+            'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:description><rdf:Alt>'
+            f'<rdf:li xml:lang="x-default">{escape(doc.xmp)}</rdf:li></rdf:Alt></dc:description>'
+            "</rdf:Description></rdf:RDF></x:xmpmeta>"
+        ).encode()
+        xmp = add(b"<< /Type /Metadata /Subtype /XML /Length %d >>\nstream\n" % len(packet)
+                  + packet + b"\nendstream")  # fmt: skip
+        catalog_extra += f" /Metadata {xmp} 0 R"
+    resources = ""
+    if alphas:
+        states = " ".join(f"/A{i} << /ca {a:g} >>" for i, a in enumerate(alphas))
+        resources += f" /ExtGState << {states} >>"
+    if any(line.hidden_layer for line in lines):
+        layer = add("<< /Type /OCG /Name (Notes) >>")
+        resources += f" /Properties << /Layer {layer} 0 R >>"
+        catalog_extra += f" /OCProperties << /OCGs [{layer} 0 R] /D << /OFF [{layer} 0 R] >> >>"
     font_dict = " ".join(f"/F{i} {fid} 0 R" for i, fid in enumerate(font_ids))
     annot_ref = f"/Annots [{' '.join(f'{a} 0 R' for a in annots)}]" if annots else ""
     page = add(
         f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 {WIDTH} {HEIGHT}] "
-        f"/Resources << /Font << {font_dict} >> {image_ref} >> /Contents {stream} 0 R {annot_ref} >>"
+        f"/Resources << /Font << {font_dict} >> {image_ref}{resources} >> /Contents {stream} 0 R {annot_ref} >>"
     )
-    objects[catalog - 1] = f"<< /Type /Catalog /Pages {pages} 0 R >>"
+    objects[catalog - 1] = f"<< /Type /Catalog /Pages {pages} 0 R{catalog_extra} >>"
     objects[pages - 1] = f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>"
     info = add(
         "<< "

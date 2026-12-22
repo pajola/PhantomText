@@ -4,7 +4,7 @@ What PhantomText can actually do. Update whenever a capability lands. Plan: `V1-
 
 **Legend:** ✅ implemented & tested · 🟡 partial · ☐ planned · ⊘ superseded
 
-_Last updated: 2026-12-21 (M5b)._
+_Last updated: 2026-12-22 (hardening 2)._
 
 The 0.1 API (`ContentObfuscator`, `ContentInjector`, `FileScanner`, `FileSanitizer`, `phantomtext.legacy`) was
 removed in 1.0 (ADR-018); `phantomtext==0.1.1` keeps it.
@@ -16,7 +16,7 @@ removed in 1.0 (ADR-018); `phantomtext==0.1.1` keeps it.
 | `Finding` / `Report` schema, JSON, SARIF | ✅ | `core/report.py` (ADR-014) |
 | Rust kernel (PyO3, abi3-py311) + wheels for 7 targets | ✅ | `rust/` — §3a stages 1–4; tables generated from Unicode 16 (`rust/tools/gen_tables.py`, `rust/data/ucd/`) |
 | Text-level attack generators (16 techniques) | ✅ | `phantomtext.attacks` (M1a; `private_use` added in M2a) |
-| Ground-truth corpus: 16 languages plus code, emoji and mixed-script text, 88 benign (9 HTML, 8 DOCX, 11 PDF) + 1132 positive | ✅ | `corpus/`, `phantomtext.corpus` (M1b, M3a–d) |
+| Ground-truth corpus: 16 languages plus code, emoji and mixed-script text, 97 benign (2 Markdown, 10 HTML, 9 DOCX, 12 PDF) + 1203 positive | ✅ | `corpus/`, `phantomtext.corpus` (M1b, M3a–d) |
 | Eval harness: P/R/F1 per family × format, baseline, CI gate | ✅ | `phantomtext.eval`, `corpus/baseline.json` (M1c) |
 | `pt.scan(text)`: every `PT.INVIS.*` family | ✅ | `_scan.py` + kernel (M2a), with legitimate-use guards (M2b) |
 | `PT.DECEIVE.*`: zalgo, styled, homoglyph, confusable, mixed script | ✅ | kernel stage 3–4 (M2b) |
@@ -32,20 +32,21 @@ removed in 1.0 (ADR-018); `phantomtext==0.1.1` keeps it.
 | `scan_file` for `.pdf` (pypdfium2): character-level + tiny text, invisible render modes (OCR layers Low), white text, off-page, annotations/properties; generators | ✅ | `formats/pdf.py`, `attacks/pdf.py` (M3d) |
 | Release pipeline (tag → CI → approved trusted publishing), CHANGELOG, RELEASING | ✅ | `ci.yml`, ADR-018 (M5a) |
 | Docs site (mkdocs Material, generated detection matrix, Pages deploy) | ✅ | `mkdocs.yml`, `docs/*.md` (M5b) |
+| Hardening 2: CSS selectors/cascade/`var()`, transforms, clipping; HTML in Markdown; DOCX backgrounds (cells, shapes, theme), frames, scaling; PDF pages rendered (covered, clipped, hidden layers), form fields, XMP; blank symbols, enclosed letters | ✅ | `formats/`, kernel, `tests/test_hiding_tricks.py` |
 | Fully offline (no runtime network) | ✅ | ADR-004 |
 
 ## Corpus coverage
-All character-level families and the six HTML document-level families have positives. No generator:
+All character-level families and seven document-level families have positives. No generator:
 `PT.DECEIVE.MIXED_SCRIPT` (its positives are homoglyph/confusable output); `CMAP_GLYPH_REMAP`,
-`OCR_TEXT_MISMATCH`, `OCCLUDED` arrive with DOCX/PDF.
+`OCR_TEXT_MISMATCH` are reserved, not detected. Known misses: `docs/formats.md`.
 
 ## Current baseline
-Two gates, both in CI, over text, HTML, DOCX and PDF samples:
+Two gates, both in CI, over text, Markdown, HTML, DOCX and PDF samples:
 
 | | P | R | positives | benign flagged |
 |---|---|---|---|---|
-| `corpus/baseline.json` (no languages) | 89.9% | 99.3% | 1131/1132 | 16/88 |
-| `corpus/baseline-languages.json` (`languages=[sample.lang]`) | 98.6% | 97.5% | 1126/1132 | 5/88 |
+| `corpus/baseline.json` (no languages) | 89.6% | 99.3% | 1202/1203 | 16/97 |
+| `corpus/baseline-languages.json` (`languages=[sample.lang]`) | 98.6% | 97.6% | 1197/1203 | 5/97 |
 
 Every HTML, DOCX and PDF document-level family: 100% recall. Benign flags with languages are all by
 design: `&nbsp;` (en page), a narrow NBSP (de page), `en-shop`'s hidden UI, the English DOCX's review

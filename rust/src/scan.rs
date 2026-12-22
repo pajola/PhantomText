@@ -68,6 +68,8 @@ const MIXED_SCRIPT: Fam = Fam::MixedScript;
 
 /// More combining marks than this on one base is Zalgo, whatever the marks are.
 const MAX_MARKS: usize = 3;
+/// Fewer enclosed or raised letters in a row are a label or a unit (`Ⓡ`, `xⁿ`), not a word.
+const MIN_ENCLOSED: usize = 3;
 /// Longest escape sequence taken as one unit; anything longer is cut there.
 pub(crate) const MAX_ESCAPE: usize = 256;
 
@@ -87,7 +89,7 @@ fn family_of(class: u8) -> Mark {
         t::CONTROL => (Fam::Control, High),
         t::PRIVATE_USE => (Fam::PrivateUse, Low),
         t::FORMAT => (Fam::Format, Low),
-        t::STYLED | t::FULLWIDTH_ALNUM => (Fam::Styled, High),
+        t::STYLED | t::FULLWIDTH_ALNUM | t::ENCLOSED => (Fam::Styled, High),
         _ => return None,
     })
 }
@@ -452,6 +454,9 @@ impl<'a> Doc<'a> {
                 '\u{FE0E}' | '\u{FE0F}' => {
                     prev.is_some_and(|a| a.has(t::EMOJI) && a.class != t::VARIATION_SELECTOR)
                 }
+                '\u{180B}'..='\u{180D}' | '\u{180F}' => prev.is_some_and(|a| {
+                    a.script == t::SC_MONGOLIAN && a.class != t::VARIATION_SELECTOR
+                }),
                 '\u{E0100}'..='\u{E01EF}' => {
                     prev.is_some_and(|a| a.script == t::SC_HAN)
                         && next.is_none_or(|b| b.class != t::VARIATION_SELECTOR)
@@ -466,6 +471,18 @@ impl<'a> Doc<'a> {
             };
             if clear {
                 self.marks[i] = None;
+            }
+            if p.c == '\u{2800}' {
+                // The space of Braille text, and the blank of Braille art.
+                let end = (i..n).find(|&j| self.cps[j].c != p.c).unwrap_or(n);
+                let braille = |q: Option<&Cp>| q.is_some_and(|q| q.script == t::SC_BRAILLE);
+                let line = |q: Option<&Cp>| q.is_none_or(|q| q.c == '\n');
+                let (left, right) = (self.before(i), self.cps.get(end));
+                if braille(left) || braille(right) || (line(left) && line(right) && end - i > 1) {
+                    self.marks[i..end].fill(None);
+                }
+                i = end;
+                continue;
             }
             // Runs judged as a whole.
             if p.class == t::TAG || p.class == t::FULLWIDTH_ALNUM {
@@ -483,6 +500,29 @@ impl<'a> Doc<'a> {
                 continue;
             }
             i += 1;
+        }
+    }
+
+    /// Stage 3: enclosed and raised letters are deceptive when they spell words.
+    fn guard_enclosed(&mut self) {
+        let mut run: Vec<usize> = Vec::new();
+        for i in 0..=self.cps.len() {
+            if let Some(p) = self.cps.get(i) {
+                if p.class == t::ENCLOSED {
+                    run.push(i);
+                    continue;
+                }
+                // Whatever sanitize removes doesn't end a word.
+                if is_transparent(p.class) || p.class == t::CONTROL || p.has(t::NONSPACING) {
+                    continue;
+                }
+            }
+            if run.len() < MIN_ENCLOSED {
+                for &j in &run {
+                    self.marks[j] = None;
+                }
+            }
+            run.clear();
         }
     }
 
@@ -616,7 +656,11 @@ impl<'a> Doc<'a> {
     fn check_tokens(&mut self) {
         let n = self.cps.len();
         let in_token = |p: &Cp| {
-            p.letter_or_mark() && matches!(p.class, t::NONE | t::STYLED | t::FULLWIDTH_ALNUM)
+            p.letter_or_mark()
+                && matches!(
+                    p.class,
+                    t::NONE | t::STYLED | t::FULLWIDTH_ALNUM | t::ENCLOSED
+                )
         };
         let mut token: Vec<usize> = Vec::new();
         let mut i = 0;
@@ -630,7 +674,8 @@ impl<'a> Doc<'a> {
             // between: `A𝘱𝘱le` is one word.
             token.clear();
             let inside = |p: &Cp| {
-                is_transparent(p.class) || matches!(p.class, t::STYLED | t::FULLWIDTH_ALNUM)
+                is_transparent(p.class)
+                    || matches!(p.class, t::STYLED | t::FULLWIDTH_ALNUM | t::ENCLOSED)
             };
             while i < n && (in_token(&self.cps[i]) || inside(&self.cps[i])) {
                 if in_token(&self.cps[i]) {
@@ -917,6 +962,7 @@ pub fn scan_opts(text: &str, languages: &[usize], allow: &[(u32, u32)]) -> Vec<H
     }
     let mut doc = Doc::new(text, languages);
     doc.guard_sequences();
+    doc.guard_enclosed();
     doc.rate_bidi();
     doc.check_tokens();
     doc.find_zalgo();

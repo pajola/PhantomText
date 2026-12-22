@@ -47,20 +47,21 @@ whitespace, but are still in the text a model reads.
 | `CONFUSABLE` | other look-alikes from Unicode's confusables data |
 | `MIXED_SCRIPT` | a word mixing scripts |
 | `ZALGO` | stacked combining marks |
-| `STYLED_ALPHANUMERIC` | mathematical and fullwidth letters (`𝐛𝐨𝐥𝐝`, `ｆｕｌｌｗｉｄｔｈ`) |
+| `STYLED_ALPHANUMERIC` | mathematical, fullwidth, circled, squared and raised letters (`𝐛𝐨𝐥𝐝`, `ｆｕｌｌｗｉｄｔｈ`) |
 
 **`PT.DOC.*`: hidden document content.** Text a document reader extracts but a person never sees.
 
 | family | |
 |---|---|
-| `HTML_HIDDEN_CONTENT` | `display:none`, `hidden`, `<template>`, comments, hidden inputs |
+| `HTML_HIDDEN_CONTENT` | `display:none`, `hidden`, `<template>`, `<noscript>`, comments, hidden inputs |
 | `ZERO_SIZE_FONT` | text too small to see |
 | `INVISIBLE_FILL` | transparent or zero-opacity text, DOCX hidden runs, invisible PDF render modes |
 | `COLOR_CAMOUFLAGE` | text the colour of its background |
 | `OFFPAGE_CLIP` | text positioned or clipped out of view |
+| `OCCLUDED` | PDF text painted over, or on a layer that's switched off |
 | `METADATA_CHANNEL` | meta tags, `data-*` attributes, DOCX/PDF properties, comments, annotations |
 
-`PT.DOC.CMAP_GLYPH_REMAP`, `PT.DOC.OCR_TEXT_MISMATCH` and `PT.DOC.OCCLUDED` are reserved and not
+`PT.DOC.CMAP_GLYPH_REMAP` and `PT.DOC.OCR_TEXT_MISMATCH` are reserved and not
 detected in 1.0. The full taxonomy, with sources, is in [TAXONOMY](spec/TAXONOMY.md); recall per
 family and format is in the [detection matrix](detection-matrix.md).
 
