@@ -19,22 +19,22 @@ detector you can put in front of a RAG pipeline or a CI job.
 - A Rust kernel (abi3 wheels for Linux, macOS and Windows) covering 15 character-level families:
   zero-width, bidi controls, Tags-block and variation-selector smuggling, exotic whitespace, soft
   hyphens, format, control and private-use characters, interlinear annotations, homoglyphs,
-  confusables, mixed scripts, Zalgo, styled alphanumerics.
+  confusables, mixed scripts, Zalgo, styled, circled and raised letters.
 - Legitimate-use guards (emoji sequences, Indic/Arabic joiners, Thai word breaks, RTL marks, CJK
   spacing) and `languages=` for 83 CLDR locales.
 - Hidden payloads (tags, selector bytes, zero-width binary, ANSI-concealed text) decoded and quoted in
   findings.
-- Files: text, Markdown, HTML (hidden elements, tiny fonts, invisible or camouflaged text, off-page,
-  comments, metadata), DOCX (hidden runs, tiny fonts, camouflage, comments, tracked deletions,
-  properties), PDF via `pypdfium2` (tiny text, invisible render modes, white text, off-page,
-  annotations, properties; OCR layers recognised).
+- Files: text, Markdown (with its embedded HTML and comments), HTML (hidden elements, tiny fonts, invisible or
+  camouflaged text, off-page, comments, metadata; CSS selectors, specificity and `var()`), DOCX (hidden runs, tiny fonts, camouflage, comments, tracked deletions,
+  properties), PDF via `pypdfium2` (tiny text, invisible render modes, camouflaged, covered
+  or clipped text, hidden layers, off-page, annotations, form fields, properties, XMP; OCR layers recognised).
 - `sanitize_file` for text, Markdown, HTML and DOCX (PDF is report-only).
 - `Policy`: per-family severity or `off`, a `U+` allowlist, `languages`; `[tool.phantomtext]` or
   `.phantomtext.toml` ([ADR-016](docs/decisions/ADR-016-policy-and-sanitize.md)).
 - The `phantomtext` command: `scan`, `sanitize`, `eval`, `attack`; text, JSON and SARIF output;
   `--fail-on`; exit codes 0/1/2 ([ADR-017](docs/decisions/ADR-017-cli-and-batch.md)).
 - `phantomtext.attacks`: seeded generators with exact labels for every family above.
-- A ground-truth corpus (16 languages plus code, emoji and mixed-script text; text, HTML, DOCX, PDF) and `phantomtext eval`.
+- A ground-truth corpus (16 languages plus code, emoji and mixed-script text; text, Markdown, HTML, DOCX, PDF) and `phantomtext eval`.
 - Documentation at <https://pajola.github.io/PhantomText/>, with a detection matrix generated from
   the corpus scores.
 
@@ -48,11 +48,11 @@ detector you can put in front of a RAG pipeline or a CI job.
   `phantomtext.legacy`) and its dependencies (PyPDF2, python-docx, beautifulsoup4, lxml, reportlab).
   It remains available as `phantomtext==0.1.1`.
 
-### Detection (corpus: 1,220 samples, 4 formats)
+### Detection (corpus: 1,302 samples, 5 formats)
 | | precision | recall | positives found | benign flagged |
 |---|---|---|---|---|
-| without `languages` | 89.9% | 99.3% | 1131/1132 | 16/88 |
-| with each sample's `languages` | 98.6% | 97.5% | 1126/1132 | 5/88 |
+| without `languages` | 89.6% | 99.3% | 1202/1203 | 16/99 |
+| with each sample's `languages` | 98.6% | 97.6% | 1197/1203 | 5/99 |
 
 The benign flags with languages are legitimate content reported by design (a closed modal, an OCR
 layer, a review comment, `&nbsp;`); see `docs/roadmap/STATUS.md`.

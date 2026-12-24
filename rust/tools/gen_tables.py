@@ -47,6 +47,7 @@ CLASSES = (
     "BIDI_MARK",
     "STYLED",
     "FULLWIDTH_ALNUM",
+    "ENCLOSED",
 )
 C = {name: i for i, name in enumerate(CLASSES)}
 
@@ -58,12 +59,38 @@ FULLWIDTH_ALNUM = {*range(0xFF10, 0xFF1A), *range(0xFF21, 0xFF3B), *range(0xFF41
 SOFT_HYPHEN = {0x00AD, 0x034F, 0x115F, 0x1160, 0x3164, 0xFFA0}
 # Prepended concatenation marks (Arabic number signs, Syriac abbreviation, Kaithi/Kirat number
 # signs): Cf, but they render visibly over the digits that follow.
+# Drawn as nothing, though not Cf: the Khmer inherent vowels and the musical null notehead.
+BLANK_SYMBOLS = {0x17B4, 0x17B5, 0x1D159}
+BRAILLE_BLANK = 0x2800
+MONGOLIAN_SELECTORS = {0x180B, 0x180C, 0x180D, 0x180F}
+# NEGATIVE CIRCLED and NEGATIVE SQUARED LATIN CAPITAL LETTERs have no decomposition.
+NEGATIVE_LETTERS = {base + i: ord("A") + i for base in (0x1F150, 0x1F170) for i in range(26)}
 PREPENDED_MARKS = {*range(0x0600, 0x0606), 0x06DD, 0x070F, 0x0890, 0x0891, 0x08E2, 0x110BD, 0x110CD}
 LAYOUT = {0x09, 0x0A, 0x0D}
 VISIBLE_SPACES = {0x0020, 0x1680}  # ASCII space; Ogham space mark renders as a dash
 
 
+def enclosed_base(cp: int) -> int | None:
+    """The ASCII letter in a circle or square, or raised or lowered (``\u24d0``, ``\u207f``)."""
+    if cp in NEGATIVE_LETTERS:
+        return NEGATIVE_LETTERS[cp]
+    kind, _, target = unicodedata.decomposition(chr(cp)).partition(" ")
+    if kind not in ("<circle>", "<square>", "<super>", "<sub>") or " " in target:
+        return None
+    base = int(target, 16)
+    # Not the ordinal indicators: Spanish and Italian write them.
+    return base if base < 0x80 and chr(base).isalpha() and cp not in (0xAA, 0xBA) else None
+
+
 def classify(cp: int) -> int:
+    if cp in BLANK_SYMBOLS:
+        return C["FORMAT"]
+    if cp == BRAILLE_BLANK:
+        return C["WHITESPACE"]
+    if cp in MONGOLIAN_SELECTORS:
+        return C["VARIATION_SELECTOR"]
+    if enclosed_base(cp) is not None:
+        return C["ENCLOSED"]
     if cp in LAYOUT or cp in PREPENDED_MARKS:
         return C["NONE"]
     if cp in BIDI_MARKS:
@@ -198,6 +225,11 @@ TAXONOMY_HOMOGLYPHS = (
 )
 
 
+# Cyrillic letters that pass for Latin ones, one way only: `l`, `h` and `d` are too common in
+# English words quoted in Cyrillic text to be suspected of imitating these rare letters.
+CYRILLIC_FOR_LATIN = "ӏl һh ԁd ԛq ԝw ԚQ ԜW"
+
+
 def confusables() -> list[tuple[int, int]]:
     pairs = {(ord(a), ord(b)) for a, b in TAXONOMY_HOMOGLYPHS.split()}
     pairs |= {(b, a) for a, b in pairs}
@@ -209,6 +241,7 @@ def confusables() -> list[tuple[int, int]]:
         if len(a) == len(b) == 1:
             x, y = int(a[0], 16), int(b[0], 16)
             pairs |= {(x, y), (y, x)}
+    pairs |= {(ord(a), ord(b)) for a, b in CYRILLIC_FOR_LATIN.split()}
     return sorted(pairs)
 
 
@@ -317,9 +350,14 @@ def _ascii(rows: list[tuple[int, int, int, int]], cp: int) -> tuple[int, int]:
 def styled_base() -> list[tuple[int, int]]:
     out = []
     for lo, hi, cls in ranges():
-        if cls not in (C["STYLED"], C["FULLWIDTH_ALNUM"]):
+        if cls not in (C["STYLED"], C["FULLWIDTH_ALNUM"], C["ENCLOSED"]):
             continue
         for cp in range(lo, hi + 1):
+            if cls == C["ENCLOSED"]:
+                letter = enclosed_base(cp)
+                assert letter is not None
+                out.append((cp, letter))
+                continue
             base = unicodedata.normalize("NFKC", chr(cp))
             if len(base) == 1 and base != chr(cp):
                 out.append((cp, ord(base)))

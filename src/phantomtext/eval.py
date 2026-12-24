@@ -264,7 +264,7 @@ def _naive_family(c: str) -> str | None:
         return None
     if 0xE0000 <= cp <= 0xE007F:
         return "PT.INVIS.TAG_CHARS"
-    if 0xFE00 <= cp <= 0xFE0F or 0xE0100 <= cp <= 0xE01EF:
+    if 0xFE00 <= cp <= 0xFE0F or 0xE0100 <= cp <= 0xE01EF or cp in (*range(0x180B, 0x180E), 0x180F):
         return "PT.INVIS.VARIATION_SELECTOR"
     if c in _ZERO_WIDTH:
         return "PT.INVIS.ZERO_WIDTH"
@@ -274,13 +274,13 @@ def _naive_family(c: str) -> str | None:
         return "PT.INVIS.INTERLINEAR_SEPARATOR"
     if c == "\u00ad":
         return "PT.INVIS.SOFT_HYPHEN"
-    if (cat == "Zs" and c != " ") or c == "\u180e":
+    if (cat == "Zs" and c != " ") or cp in (0x180E, 0x2800):
         return "PT.INVIS.WHITESPACE"
     if cat == "Cc":
         return "PT.INVIS.CONTROL_CHAR"
     if cat in ("Co", "Cn"):
         return "PT.INVIS.PRIVATE_USE"
-    if cat == "Cf":
+    if cat == "Cf" or cp in (0x17B4, 0x17B5, 0x1D159):
         return "PT.INVIS.FORMAT_CHAR"
     return None
 

@@ -15,6 +15,7 @@ from ..core.report import Report
 from ..policy import Policy
 from .docx import sanitize_docx, scan_docx
 from .html import sanitize_html, scan_html
+from .markdown import sanitize_markdown, scan_markdown
 from .pdf import scan_pdf
 
 __all__ = [
@@ -34,12 +35,14 @@ SKIPPED_DIRS = frozenset({"node_modules", "__pycache__", "venv", "site-packages"
 #: File suffix -> format name.
 FORMATS = {
     **dict.fromkeys(
-        """.txt .md .markdown .rst .tex .log .csv .tsv .json .jsonl .ndjson .ipynb .xml .svg .yaml
+        """.txt .rst .tex .log .csv .tsv .json .jsonl .ndjson .ipynb .xml .svg .yaml
         .yml .toml .ini .cfg .conf .srt .vtt .py .pyi .js .mjs .cjs .jsx .ts .tsx .css .scss .java
         .kt .swift .c .h .cc .cpp .hpp .cs .go .rs .rb .php .pl .lua .r .sql .sh .bash .ps1
         .bat""".split(),
         "text",
     ),
+    ".md": "markdown",
+    ".markdown": "markdown",
     ".html": "html",
     ".htm": "html",
     ".xhtml": "html",
@@ -57,8 +60,8 @@ def scan_source(
     policy: Policy | None = None,
     languages: Iterable[str] | None = None,
 ) -> Report:
-    """Scan a document already read, as ``format``: ``str`` for ``"text"``/``"html"``, ``bytes`` for
-    ``"docx"`` and ``"pdf"``."""
+    """Scan a document already read, as ``format``: ``str`` for ``"text"``, ``"markdown"`` and
+    ``"html"``, ``bytes`` for ``"docx"`` and ``"pdf"``."""
     if format in BINARY:
         if not isinstance(source, bytes):
             raise TypeError(f"{format} takes bytes, not {type(source).__name__}")
@@ -68,6 +71,8 @@ def scan_source(
         raise TypeError(f"{format} takes str, not {type(source).__name__}")
     if format == "text":
         return scan(source, policy=policy, languages=languages)
+    if format == "markdown":
+        return scan_markdown(source, policy=policy, languages=languages)
     if format == "html":
         return scan_html(source, policy=policy, languages=languages)
     raise ValueError(f"unknown format {format!r}; expected one of {sorted(set(FORMATS.values()))}")
@@ -141,11 +146,11 @@ def sanitize_file(
 ) -> Report:
     """Write ``src`` to ``dst`` with what :func:`scan_file` reports undone; return that report.
 
-    Text and Markdown get :func:`phantomtext.sanitize`. HTML is edited in place (flagged characters
-    replaced, hidden text and comments removed, metadata attributes emptied); DOCX has hidden runs,
-    tracked deletions, comment text and reported properties removed and flagged characters
-    replaced. What the policy turns off or allows, and what ``languages`` accept, is kept. PDF is
-    report-only in 1.0 and raises ``ValueError``. ``dst`` may be ``src``.
+    Text gets :func:`phantomtext.sanitize`. HTML, also in Markdown, is edited in place (flagged
+    characters replaced, hidden text and comments removed, metadata attributes emptied); DOCX has
+    hidden runs, tracked deletions, comment text and reported properties removed and flagged
+    characters replaced. What the policy turns off or allows, and what ``languages`` accept, is
+    kept. PDF is report-only in 1.0 and raises ``ValueError``. ``dst`` may be ``src``.
 
     >>> import phantomtext as pt, tempfile, pathlib
     >>> d = pathlib.Path(tempfile.mkdtemp())
@@ -168,7 +173,9 @@ def sanitize_file(
         dst.write_bytes(data)
         return replace(report, source=str(src))
     text, bom, encoding = _decode(src.read_bytes())
-    if fmt == "html":
+    if fmt == "markdown":
+        out, report = sanitize_markdown(text, policy=policy, languages=languages)
+    elif fmt == "html":
         out, report = sanitize_html(text, policy=policy, languages=languages)
     else:
         report = scan(text, policy=policy, languages=languages)

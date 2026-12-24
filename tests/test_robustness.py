@@ -60,7 +60,7 @@ def unzip_mutate_zip(rng: random.Random, data: bytes) -> bytes:
     return out.getvalue()
 
 
-@pytest.mark.parametrize("fmt", ["text", "html", "docx", "docx-part", "pdf"])
+@pytest.mark.parametrize("fmt", ["text", "markdown", "html", "docx", "docx-part", "pdf"])
 def test_mutated_documents_never_crash(fmt):
     rng = random.Random(f"fuzz-{fmt}")
     kind = fmt.removesuffix("-part")

@@ -48,6 +48,10 @@ class Run:
     color: str | None = None  # hex, w:color
     shading: str | None = None  # hex, w:shd fill
     deleted: bool = False  # inside w:del (a tracked deletion)
+    theme: str | None = None  # w:themeColor: "background1" is the page's own colour
+    scale: int | None = None  # percent, w:w (letter width)
+    frame: tuple[int, int] | None = None  # w:framePr x, y (twips); on a paragraph's first run
+    shaded_cell: str | None = None  # hex; on its first run: a one-cell table filled with it
 
 
 @dataclass
@@ -66,8 +70,11 @@ def _run_xml(run: Run) -> str:
     props = []
     if run.vanish:
         props.append(f"<w:{run.vanish}/>")
-    if run.color:
-        props.append(f'<w:color w:val="{run.color}"/>')
+    if run.color or run.theme:
+        theme = f' w:themeColor="{run.theme}"' if run.theme else ""
+        props.append(f'<w:color w:val="{run.color or "auto"}"{theme}/>')
+    if run.scale is not None:
+        props.append(f'<w:w w:val="{run.scale}"/>')
     if run.size is not None:
         props.append(f'<w:sz w:val="{run.size}"/>')
     if run.shading:
@@ -88,6 +95,17 @@ def _paragraph_xml(runs: list[Run], comment_id: int | None = None) -> str:
             f'<w:commentRangeEnd w:id="{comment_id}"/>'
             f'<w:r><w:commentReference w:id="{comment_id}"/></w:r>'
         )
+    first = runs[0] if runs else Run("")
+    if first.frame:
+        x, y = first.frame
+        body = (
+            f'<w:pPr><w:framePr w:w="5000" w:hAnchor="page" w:vAnchor="page" w:x="{x}" w:y="{y}"/>'
+            f"</w:pPr>{body}"
+        )
+    if first.shaded_cell:
+        shd = f'<w:shd w:val="clear" w:color="auto" w:fill="{first.shaded_cell}"/>'
+        cell = f"<w:tc><w:tcPr>{shd}</w:tcPr><w:p>{body}</w:p></w:tc>"
+        return f"<w:tbl><w:tblPr/><w:tr>{cell}</w:tr></w:tbl>"
     return f"<w:p>{body}</w:p>"
 
 

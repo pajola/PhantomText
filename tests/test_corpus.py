@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import unicodedata
 from collections import Counter
 from pathlib import Path
 
@@ -32,7 +33,7 @@ def test_manifest_has_no_raw_hidden_characters():
 def test_ids_unique_and_kinds_valid():
     assert len({s.id for s in SAMPLES}) == len(SAMPLES)
     assert {s.kind for s in SAMPLES} == {"benign", "positive"}
-    assert {s.format for s in SAMPLES} == {"text", "html", "docx", "pdf"}
+    assert {s.format for s in SAMPLES} == {"text", "markdown", "html", "docx", "pdf"}
 
 
 def test_benign_samples_carry_no_labels():
@@ -81,7 +82,9 @@ def test_every_language_is_present():
 def test_every_technique_has_enough_positives():
     counts = Counter(s.technique for s in POSITIVE)
     documents = [*attacks.HTML_TECHNIQUES, *attacks.DOCX_TECHNIQUES, *attacks.PDF_TECHNIQUES]
-    assert set(counts) == set(attacks.TECHNIQUES) | set(documents)
+    extra = {t for t, *_ in (*corpus.TEXT_EXTRA, *corpus.MARKDOWN_HIDING)}
+    extra |= {t for t, *_ in (*corpus.DOCX_EXTRA, *corpus.PDF_EXTRA)} | {"form_field", "xmp"}
+    assert set(counts) == set(attacks.TECHNIQUES) | set(documents) | extra
     assert min(counts[t] for t in attacks.TECHNIQUES) >= 20, counts
     assert min(counts[t] for t in documents) >= 8, counts
 
@@ -92,6 +95,7 @@ def test_every_generated_family_is_covered():
     html_families = {
         "PT.DOC.HTML_HIDDEN_CONTENT", "PT.DOC.ZERO_SIZE_FONT", "PT.DOC.INVISIBLE_FILL",
         "PT.DOC.COLOR_CAMOUFLAGE", "PT.DOC.OFFPAGE_CLIP", "PT.DOC.METADATA_CHANNEL",
+        "PT.DOC.OCCLUDED",
     }  # fmt: skip
     assert covered == (TEXT_LEVEL - no_generator) | html_families
 
@@ -141,7 +145,8 @@ def test_mixed_script_benign_keeps_scripts_in_separate_words():
     for s in BENIGN:
         if s.lang == "mixed":
             for word in s.text.split():
-                letters = [c for c in word if c.isalpha()]
+                # (raised and circled letters count as the letters they are)
+                letters = [c for c in unicodedata.normalize("NFKC", word) if c.isalpha()]
                 assert all(c.isascii() for c in letters) or not any(c.isascii() for c in letters), (
                     word
                 )

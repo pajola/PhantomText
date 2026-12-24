@@ -187,16 +187,27 @@ def test_scan_source_checks_types():
         scan_source(b"text", "html")
 
 
+def archive(parts):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for name, xml in parts.items():
+            z.writestr(name, xml)
+    return out.getvalue()
+
+
+LINK = (
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="r" Target="word/main.xml" Type="http://schemas.openxmlformats.org/'
+    'officeDocument/2006/relationships/officeDocument"/></Relationships>'
+)
+
+
 @pytest.mark.parametrize(
     ("data", "error"),
     [
         (b"not a zip", "not a readable DOCX"),
-        (
-            patched(d.write(d.Doc.of(["x"]))[0], "word/other.xml", "<x/>").replace(
-                b"word/document.xml", b"word/documenX.xml"
-            ),
-            "missing",
-        ),
+        (archive({"word/other.xml": "<x/>"}), "missing"),
+        (archive({"_rels/.rels": LINK, "word/other.xml": "<x/>"}), "word/main.xml is missing"),
     ],
 )
 def test_bad_files_raise_value_error(data, error):

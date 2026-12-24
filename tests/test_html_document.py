@@ -9,7 +9,7 @@ import pytest
 from phantomtext import attacks
 from phantomtext import eval as ev
 from phantomtext.attacks import html as gen
-from phantomtext.formats.css import contrast, parse_color, parse_sheet, to_px
+from phantomtext.formats.css import Element, contrast, parse_color, parse_sheet, to_px
 from phantomtext.formats.html import scan_html
 
 PAGE = (
@@ -62,15 +62,19 @@ def test_contrast():
     assert contrast((254, 254, 254, 1), (255, 255, 255, 1)) < 1.2
 
 
+def declared(sheet, tag, classes=(), id_=None, **attrs):
+    return sheet.declarations([Element(tag, frozenset(classes), id_, attrs)])
+
+
 def test_sheet_rules_and_dynamic_classes():
     sheet = parse_sheet(
         "@import url(x.css); .a { display:none } p.b#c { color: red } div > p { color: blue }"
         " .fade { opacity: 0; transition: opacity 1s } .tip:hover { color: black }"
         " .nav:hover .menu { display: block } @media print { .a { display: block } }"
     )
-    assert sheet.declarations("span", {"a"}, None) == {"display": "block"}  # later rule wins
-    assert sheet.declarations("p", {"b"}, "c") == {"color": "red"}
-    assert sheet.declarations("p", set(), None) == {}  # combinators skipped
+    assert declared(sheet, "span", {"a"}) == {"display": "none"}  # print rules don't count
+    assert declared(sheet, "p", {"b"}, "c") == {"color": "red"}
+    assert declared(sheet, "p") == {}  # no <div> around it
     assert sheet.dynamic_classes == {"fade", "tip"}  # a display-only hover rule doesn't count
 
 

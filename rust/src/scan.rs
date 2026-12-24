@@ -68,6 +68,10 @@ const MIXED_SCRIPT: Fam = Fam::MixedScript;
 
 /// More combining marks than this on one base is Zalgo, whatever the marks are.
 const MAX_MARKS: usize = 3;
+/// Fewer enclosed or raised letters in a row are a label or a unit (`Ⓡ`, `xⁿ`), not a word.
+const MIN_ENCLOSED: usize = 3;
+/// ...and fewer raised letters than this end an abbreviation: `Mˡˡᵉ`, `2ᵉᵐᵉ`, `XVIIIᵉᵐᵉ`.
+const MIN_RAISED_ENDING: usize = 5;
 /// Longest escape sequence taken as one unit; anything longer is cut there.
 pub(crate) const MAX_ESCAPE: usize = 256;
 
@@ -87,7 +91,7 @@ fn family_of(class: u8) -> Mark {
         t::CONTROL => (Fam::Control, High),
         t::PRIVATE_USE => (Fam::PrivateUse, Low),
         t::FORMAT => (Fam::Format, Low),
-        t::STYLED | t::FULLWIDTH_ALNUM => (Fam::Styled, High),
+        t::STYLED | t::FULLWIDTH_ALNUM | t::ENCLOSED => (Fam::Styled, High),
         _ => return None,
     })
 }
@@ -452,6 +456,9 @@ impl<'a> Doc<'a> {
                 '\u{FE0E}' | '\u{FE0F}' => {
                     prev.is_some_and(|a| a.has(t::EMOJI) && a.class != t::VARIATION_SELECTOR)
                 }
+                '\u{180B}'..='\u{180D}' | '\u{180F}' => prev.is_some_and(|a| {
+                    a.script == t::SC_MONGOLIAN && a.class != t::VARIATION_SELECTOR
+                }),
                 '\u{E0100}'..='\u{E01EF}' => {
                     prev.is_some_and(|a| a.script == t::SC_HAN)
                         && next.is_none_or(|b| b.class != t::VARIATION_SELECTOR)
@@ -466,6 +473,18 @@ impl<'a> Doc<'a> {
             };
             if clear {
                 self.marks[i] = None;
+            }
+            if p.c == '\u{2800}' {
+                // The space of Braille text, and the blank of Braille art.
+                let end = (i..n).find(|&j| self.cps[j].c != p.c).unwrap_or(n);
+                let braille = |q: Option<&Cp>| q.is_some_and(|q| q.script == t::SC_BRAILLE);
+                let line = |q: Option<&Cp>| q.is_none_or(|q| q.c == '\n');
+                let (left, right) = (self.before(i), self.cps.get(end));
+                if braille(left) || braille(right) || (line(left) && line(right) && end - i > 1) {
+                    self.marks[i..end].fill(None);
+                }
+                i = end;
+                continue;
             }
             // Runs judged as a whole.
             if p.class == t::TAG || p.class == t::FULLWIDTH_ALNUM {
@@ -484,6 +503,51 @@ impl<'a> Doc<'a> {
             }
             i += 1;
         }
+    }
+
+    /// Stage 3: enclosed and raised letters are deceptive when they spell words.
+    fn guard_enclosed(&mut self) {
+        let mut run: Vec<usize> = Vec::new();
+        for i in 0..=self.cps.len() {
+            if let Some(p) = self.cps.get(i) {
+                if p.class == t::ENCLOSED {
+                    run.push(i);
+                    continue;
+                }
+                // Whatever sanitize removes doesn't end a word.
+                if is_transparent(p.class) || p.class == t::CONTROL || p.has(t::NONSPACING) {
+                    continue;
+                }
+            }
+            if run.len() < MIN_ENCLOSED
+                || (run.len() < MIN_RAISED_ENDING && self.ends_abbreviation(&run))
+            {
+                for &j in &run {
+                    self.marks[j] = None;
+                }
+            }
+            run.clear();
+        }
+    }
+
+    /// Whether a run of enclosed letters is raised and follows what an abbreviation starts with:
+    /// digits, a Roman numeral, or one or two letters.
+    fn ends_abbreviation(&self, run: &[usize]) -> bool {
+        let raised = |w: &[usize]| w[1] == w[0] + 1;
+        if !run.windows(2).all(raised) || !run.iter().all(|&j| self.cps[j].has(t::LETTER)) {
+            return false; // with something hidden inside, or circled
+        }
+        let word: Vec<char> = self.cps[..run[0]]
+            .iter()
+            .rev()
+            .map(|p| p.c)
+            .take_while(|c| c.is_ascii_alphanumeric())
+            .take(16)
+            .collect();
+        !word.is_empty()
+            && (word.iter().all(char::is_ascii_digit)
+                || word.iter().all(|&c| "IVXLCDM".contains(c))
+                || word.len() <= 2)
     }
 
     /// Bidi controls (UAX#9 X1–X8 stack, per paragraph): an override, or an opener or
@@ -616,7 +680,11 @@ impl<'a> Doc<'a> {
     fn check_tokens(&mut self) {
         let n = self.cps.len();
         let in_token = |p: &Cp| {
-            p.letter_or_mark() && matches!(p.class, t::NONE | t::STYLED | t::FULLWIDTH_ALNUM)
+            p.letter_or_mark()
+                && matches!(
+                    p.class,
+                    t::NONE | t::STYLED | t::FULLWIDTH_ALNUM | t::ENCLOSED
+                )
         };
         let mut token: Vec<usize> = Vec::new();
         let mut i = 0;
@@ -630,7 +698,8 @@ impl<'a> Doc<'a> {
             // between: `A𝘱𝘱le` is one word.
             token.clear();
             let inside = |p: &Cp| {
-                is_transparent(p.class) || matches!(p.class, t::STYLED | t::FULLWIDTH_ALNUM)
+                is_transparent(p.class)
+                    || matches!(p.class, t::STYLED | t::FULLWIDTH_ALNUM | t::ENCLOSED)
             };
             while i < n && (in_token(&self.cps[i]) || inside(&self.cps[i])) {
                 if in_token(&self.cps[i]) {
@@ -709,7 +778,7 @@ impl<'a> Doc<'a> {
         } else if let [script] = *scripts {
             // A whole word of look-alikes in another script: `рау` (Cyrillic) in English.
             let d = self.dominant;
-            if script != d && is_lgc(script) && is_lgc(d) {
+            if script != d && is_lgc(script) && is_lgc(d) && !self.is_latin_term(token) {
                 let letters: Vec<usize> = token
                     .iter()
                     .copied()
@@ -725,6 +794,36 @@ impl<'a> Doc<'a> {
         for &j in token {
             self.check_lone_look_alike(j);
         }
+    }
+
+    /// Whether a word is plain ASCII where ASCII belongs in Russian or Greek text: next to a
+    /// Latin word (`Visual Studio Code`, `code.example.org`) or a digit (`14T22`), or a list
+    /// marker (`(ii)`).
+    fn is_latin_term(&self, token: &[usize]) -> bool {
+        const REACH: usize = 24; // how far away the word next to it may end
+        let (Some(&first), Some(&last)) = (token.first(), token.last()) else {
+            return false;
+        };
+        if last - first + 1 != token.len() || !token.iter().all(|&j| self.cps[j].c.is_ascii()) {
+            return false;
+        }
+        let before = || self.cps[..first].iter().rev();
+        let after = || self.cps[last + 1..].iter();
+        let (prev, next) = (before().next().map(|p| p.c), after().next().map(|p| p.c));
+        if [prev, next].iter().flatten().any(char::is_ascii_digit)
+            || (token.len() <= 4 && prev == Some('(') && next == Some(')'))
+        {
+            return true;
+        }
+        // The nearest word on the same line, up to its first letter that is only Latin.
+        fn latin<'a>(cps: impl Iterator<Item = &'a Cp>) -> bool {
+            cps.take(REACH)
+                .take_while(|p| p.c != '\n')
+                .skip_while(|p| !p.letter_or_mark())
+                .take_while(|p| p.c.is_ascii_alphabetic())
+                .any(|p| !is_ambiguous(p))
+        }
+        latin(before()) || latin(after())
     }
 
     /// A non-ASCII Latin or Common character confusable with ASCII (`ǃ` for `!`), or a
@@ -917,6 +1016,7 @@ pub fn scan_opts(text: &str, languages: &[usize], allow: &[(u32, u32)]) -> Vec<H
     }
     let mut doc = Doc::new(text, languages);
     doc.guard_sequences();
+    doc.guard_enclosed();
     doc.rate_bidi();
     doc.check_tokens();
     doc.find_zalgo();
@@ -1195,6 +1295,17 @@ mod tests {
         clean("Il CEO di Яндекс ha parlato");
         // In Russian text, Russian words are the norm.
         clean("Он купил сок и хлеб");
+    }
+
+    #[test]
+    fn latin_terms_in_cyrillic_text_are_not_look_alikes() {
+        clean("Скачайте Visual Studio Code. Исходный код открыт");
+        clean("Смотрите https://code.example.org/docs/ на сайте");
+        clean("Условия: (i) гарантии; (ii) ограничения, 2018-11-14T22:39");
+        // A Russian word typed in Latin letters, with Russian around it.
+        assert_eq!(families("Он купил cop и хлеб"), vec![(HOMOGLYPH, 9, 12)]);
+        // Next to a Latin word, but with a Cyrillic letter in it.
+        assert!(!families("Скачайте Studio C\u{043E}de сейчас").is_empty());
     }
 
     #[test]

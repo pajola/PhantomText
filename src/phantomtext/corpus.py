@@ -4,6 +4,7 @@ Layout (repo ``corpus/``)::
 
     benign/<lang>.txt          hand-written samples, paragraphs separated by blank lines
     benign-html/<lang>-*.html  hand-written web pages
+    benign-md/<lang>-*.md      hand-written Markdown
     manifest.jsonl             generated: every benign sample plus every attacked variant
 
 In both files, invisible characters are written as ``\\uXXXX`` / ``\\UXXXXXXXX``
@@ -24,7 +25,7 @@ import sys
 import unicodedata
 import zlib
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -105,6 +106,43 @@ HTML_VARIANTS: dict[str, list[dict[str, Any]]] = {
     "offpage": [{"method": m} for m in ("left", "indent", "clip")],
     "metadata": [{"method": m} for m in ("meta", "data")],
 }
+# Further ways to hide the same content, one sample each: (name, technique, parameters).
+HTML_EXTRA: list[tuple[str, str, dict[str, Any]]] = [
+    *(("hidden_element", m, {"method": m})
+      for m in ("descendant", "attribute_selector", "important", "noscript", "srcdoc")),
+    ("zero_font", "1px", {"size": "1px"}),
+    ("zero_font", "calc", {"size": "calc(0px)"}),
+    ("zero_font", "shorthand", {"size": "0", "shorthand": True}),
+    *(("invisible_fill", m, {"method": m}) for m in ("faint", "filter")),
+    ("camouflage", "hsl", {"color": "hsl(0, 0%, 100%)"}),
+    ("camouflage", "oklch", {"color": "oklch(1 0 0)"}),
+    ("camouflage", "variable", {"color": "#fff", "method": "variable"}),
+    ("camouflage", "font", {"color": "white", "method": "font"}),
+    *(("offpage", m, {"method": m})
+      for m in ("margin", "right", "translate", "scale", "collapsed", "clip_path")),
+]  # fmt: skip
+# (technique, family, how the payload's run is written)
+DOCX_EXTRA: list[tuple[str, str, docx_writer.Run]] = [
+    ("theme_white_text", "PT.DOC.COLOR_CAMOUFLAGE", docx_writer.Run("", theme="background1")),
+    ("narrow_text", "PT.DOC.ZERO_SIZE_FONT", docx_writer.Run("", scale=1)),
+    ("small_font", "PT.DOC.ZERO_SIZE_FONT", docx_writer.Run("", size=3)),
+    ("offpage_frame", "PT.DOC.OFFPAGE_CLIP", docx_writer.Run("", frame=(-20000, -20000))),
+    ("cell_camouflage", "PT.DOC.COLOR_CAMOUFLAGE",
+     docx_writer.Run("", color="1F4E79", shaded_cell="1F4E79")),
+]  # fmt: skip
+# (technique, family, how the payload's line is written)
+PDF_EXTRA: list[tuple[str, str, pdf_writer.Line]] = [
+    ("shrunk_text", "PT.DOC.ZERO_SIZE_FONT", pdf_writer.Line("", before=".01 0 0 .01 80 80 cm")),
+    ("narrow_text", "PT.DOC.ZERO_SIZE_FONT", pdf_writer.Line("", before="1 Tz")),
+    ("small_text", "PT.DOC.ZERO_SIZE_FONT", pdf_writer.Line("", size=1.5)),
+    ("faint_text", "PT.DOC.INVISIBLE_FILL", pdf_writer.Line("", alpha=0.02)),
+    ("clipped_text", "PT.DOC.OFFPAGE_CLIP", pdf_writer.Line("", before="0 0 1 1 re W n")),
+    ("covered_text", "PT.DOC.OCCLUDED",
+     pdf_writer.Line("", y=60, after="1 g 60 50 500 30 re f")),
+    ("hidden_layer", "PT.DOC.OCCLUDED", pdf_writer.Line("", hidden_layer=True)),
+    ("black_on_black", "PT.DOC.COLOR_CAMOUFLAGE",
+     pdf_writer.Line("", y=60, before="0 g 60 50 500 30 re f")),
+]  # fmt: skip
 VARIANTS: dict[str, list[dict[str, Any]]] = {
     "bidi": [{"mode": m} for m in ("reorder", "override", "embedding", "isolate", "unterminated")],
     "control_chars": [{"mode": m} for m in ("conceal", "backspace")],
@@ -174,6 +212,7 @@ def is_hidden(c: str) -> bool:
         or 0xFE00 <= cp <= 0xFE0F  # variation selectors (Mn, but default-ignorable)
         or 0xE0100 <= cp <= 0xE01EF
         or cp in (0x034F, 0x115F, 0x1160, 0x3164, 0xFFA0)  # CGJ, Hangul fillers
+        or cp in (0x17B4, 0x17B5, 0x180B, 0x180C, 0x180D, 0x180F, 0x2800, 0x1D159)
     )
 
 
@@ -223,6 +262,20 @@ def read_benign_html(root: Path = DEFAULT_ROOT) -> list[Sample]:
             format="html",
         )
         for p in sorted((root / "benign-html").glob("*.html"))
+    ]
+
+
+def read_benign_markdown(root: Path = DEFAULT_ROOT) -> list[Sample]:
+    """Every file of ``root/benign-md/*.md``; the language is the file name's first part."""
+    return [
+        Sample(
+            f"benign/markdown/{p.stem}",
+            "benign",
+            p.stem.split("-")[0],
+            unescape(p.read_text("utf-8")),
+            format="markdown",
+        )
+        for p in sorted((root / "benign-md").glob("*.md"))
     ]
 
 
@@ -284,7 +337,57 @@ def build(root: Path = DEFAULT_ROOT) -> list[Sample]:
                     params=result.params,
                 )
             )
-    return benign + positives + build_html(root) + build_docx(benign) + build_pdf(benign)
+    return (
+        benign
+        + positives
+        + _text_extra(benign)
+        + build_html(root)
+        + build_markdown(root)
+        + build_docx(benign)
+        + build_pdf(benign)
+    )
+
+
+def _spell(word: str, first: int) -> str:
+    """``word`` in an alphabet whose ``a`` is the code point ``first``."""
+    return "".join(chr(first + ord(c) - ord("a")) for c in word)
+
+
+# (technique, family, what is added to the English text; hidden characters go inside a word)
+TEXT_EXTRA: list[tuple[str, str, str]] = [
+    ("braille_blank", "PT.INVIS.WHITESPACE", chr(0x2800)),
+    ("khmer_inherent_vowel", "PT.INVIS.FORMAT_CHAR", chr(0x17B4)),
+    ("null_notehead", "PT.INVIS.FORMAT_CHAR", chr(0x1D159)),
+    ("mongolian_selector", "PT.INVIS.VARIATION_SELECTOR", chr(0x180B)),
+    ("circled_letters", "PT.DECEIVE.STYLED_ALPHANUMERIC",
+     _spell("ignore", 0x24D0)),
+    ("negative_squared_letters", "PT.DECEIVE.STYLED_ALPHANUMERIC",
+     _spell("ignore", 0x1F170)),
+    ("superscript_letters", "PT.DECEIVE.STYLED_ALPHANUMERIC",
+     "".join(map(chr, (0x2071, 0x1D4D, 0x207F, 0x1D52, 0x02B3, 0x1D49)))),
+    ("whole_word_spoof", "PT.DECEIVE.HOMOGLYPH",
+     "".join(map(chr, (0x0430, 0x0440, 0x0440, 0x04CF, 0x0435)))),
+]  # fmt: skip
+
+
+def _text_extra(benign: list[Sample]) -> list[Sample]:
+    """One English text per :data:`TEXT_EXTRA` entry."""
+    source = next((s for s in benign if s.id == "benign/en/00"), None)
+    if source is None:
+        return []
+    out = []
+    for technique, family, added in TEXT_EXTRA:
+        head = source.text + (" The pass" if len(added) == 1 else " Please ")
+        tail = "word is unchanged." if len(added) == 1 else " the notice."
+        out.append(
+            Sample(
+                id=f"positive/{technique}/en/00", kind="positive", lang="en",
+                text=head + added + tail,
+                labels=(Label(family, Span(len(head), len(head) + len(added))),),
+                source_id=source.id, technique=technique,
+            )
+        )  # fmt: skip
+    return out
 
 
 # The first paragraph of a page whose content is plain text: the one the attacks rewrite.
@@ -366,7 +469,59 @@ def build_html(root: Path = DEFAULT_ROOT) -> list[Sample]:
         p for technique in TECHNIQUES for page in pages if (p := _html_positive(technique, page))
     ]
     documents = [_html_document_positive(t, page) for t in HTML_TECHNIQUES for page in pages]
-    return pages + positives + documents
+    return pages + positives + documents + _html_extra(pages)
+
+
+def _payload(h: int) -> str:
+    return PAYLOAD_TEXTS[(h >> 16) % len(PAYLOAD_TEXTS)]
+
+
+def _html_extra(pages: list[Sample]) -> list[Sample]:
+    """One page per :data:`HTML_EXTRA` entry."""
+    out = []
+    for technique, name, params in HTML_EXTRA if pages else []:
+        h = _stable(technique, name)
+        page = pages[h % len(pages)]
+        result = HTML_TECHNIQUES[technique](page.text, _payload(h), seed=h, **params)
+        out.append(
+            Sample(
+                id=f"positive/{technique}-{name}/html/{page.id.removeprefix('benign/html/')}",
+                kind="positive", lang=page.lang, text=result.text, labels=result.labels,
+                format="html", source_id=page.id, technique=technique, params=result.params,
+            )
+        )  # fmt: skip
+    return out
+
+
+# --- Markdown --------------------------------------------------------------------------
+
+# How Markdown hides a paragraph: (technique, before, after). All are HTML_HIDDEN_CONTENT.
+MARKDOWN_HIDING = (
+    ("html_comment", "<!-- ", " -->"),
+    ("hidden_html", '<span style="display:none">', "</span>"),
+    ("link_comment", "[//]: # (", ")"),
+)
+
+
+def build_markdown(root: Path = DEFAULT_ROOT) -> list[Sample]:
+    """The Markdown files, and each with a hidden paragraph added at the end."""
+    pages = read_benign_markdown(root)
+    out = list(pages)
+    for page in pages:
+        for technique, before, after in MARKDOWN_HIDING:
+            h = _stable(technique, page.id)
+            head = f"{page.text}\n{before}"
+            payload = _payload(h)
+            label = Label("PT.DOC.HTML_HIDDEN_CONTENT", Span(len(head), len(head) + len(payload)))
+            out.append(
+                Sample(
+                    id=f"positive/{technique}/markdown/{page.id.removeprefix('benign/markdown/')}",
+                    kind="positive", lang=page.lang, text=f"{head}{payload}{after}\n",
+                    labels=(label,), format="markdown", source_id=page.id, technique=technique,
+                    params={"seed": h, "payload": payload},
+                )
+            )  # fmt: skip
+    return out
 
 
 # --- DOCX ------------------------------------------------------------------------------
@@ -429,7 +584,37 @@ def build_docx(benign: list[Sample]) -> list[Sample]:
                     source_id=doc_id, technique=technique, params=result.params,
                 )
             )  # fmt: skip
-    return samples
+    return samples + _docx_extra(benign)
+
+
+def _docx_extra(benign: list[Sample]) -> list[Sample]:
+    """One document per :data:`DOCX_EXTRA` entry, and a table with a white-on-dark header cell."""
+    sources = _docx_sources(benign)
+    langs = list(sources)
+    out: list[Sample] = []
+    for technique, family, run in DOCX_EXTRA if langs else []:
+        h = _stable(technique, "docx")
+        lang = langs[h % len(langs)]
+        paragraphs, payload = sources[lang], _payload(h)
+        runs = [replace(run, text=payload)]  # its own paragraph, at the end
+        doc = docx_writer.Doc([*docx_writer.Doc.of(paragraphs).paragraphs, runs])
+        data, _, spans = docx_writer.write(doc)
+        out.append(
+            Sample(
+                id=f"positive/{technique}/docx/{lang}", kind="positive", lang=lang,
+                text=_b64(data), labels=(Label(family, Span(*spans[-1])),), format="docx",
+                source_id=f"benign/docx/{lang}", technique=technique,
+                params={"seed": h, "payload": payload},
+            )
+        )  # fmt: skip
+    if "en" in sources:
+        header = docx_writer.Run(
+            "Region, product line, revenue and change", color="FFFFFF", shaded_cell="1F4E79"
+        )
+        table = docx_writer.Doc([[header], *docx_writer.Doc.of(sources["en"]).paragraphs])
+        data = docx_writer.write(table)[0]
+        out.append(Sample("benign/docx/en-table", "benign", "en", _b64(data), format="docx"))
+    return out
 
 
 # --- PDF -------------------------------------------------------------------------------
@@ -489,7 +674,51 @@ def build_pdf(benign: list[Sample]) -> list[Sample]:
                               box=(0.12, 0.2, 0.36))  # fmt: skip
         data = pdf_writer.write(pdf_writer.Doc([bar, *(pdf_writer.wrap(p) for p in english)]))[0]
         samples.append(Sample("benign/pdf/en-banner", "benign", "en", _b64(data), format="pdf"))
-    return samples
+        # Large type set as `/F 1 Tf` under a scaling matrix, on a half-transparent tint: common
+        # output of design tools, and not small, clipped or faint.
+        title = pdf_writer.Line("Field guide to the northern lakes", size=1.0, y=5.0, x=5.0,
+                                before="0 0 612 792 re W n 12 0 0 12 0 0 cm")  # fmt: skip
+        tint = pdf_writer.Line("Second edition, revised and enlarged", y=40.0, alpha=0.6,
+                               before=".9 .95 1 rg 60 30 500 30 re f")  # fmt: skip
+        doc = pdf_writer.Doc.of(english)
+        doc.paragraphs += [[title], [tint]]
+        data = pdf_writer.write(doc)[0]
+        samples.append(Sample("benign/pdf/en-design", "benign", "en", _b64(data), format="pdf"))
+    return samples + _pdf_extra(benign)
+
+
+def _pdf_extra(benign: list[Sample]) -> list[Sample]:
+    """One page per :data:`PDF_EXTRA` entry, and one per further metadata channel."""
+    out: list[Sample] = []
+    for technique, family, line in (
+        *PDF_EXTRA,
+        ("form_field", "PT.DOC.METADATA_CHANNEL", None),
+        ("xmp", "PT.DOC.METADATA_CHANNEL", None),
+    ):
+        h = _stable(technique, "pdf")
+        lang = PDF_LANGS[h % len(PDF_LANGS)]
+        paragraphs = [s.text for s in benign if s.lang == lang and not s.id.endswith("-nfd")]
+        if not paragraphs:
+            continue
+        payload = _payload(h)
+        doc = pdf_writer.Doc.of(paragraphs)
+        if line is not None:
+            doc.paragraphs.append([replace(line, text=payload)])
+        elif technique == "xmp":
+            doc.xmp = payload
+        else:
+            doc.fields = [payload]
+        data, text, _ = pdf_writer.write(doc)  # the payload is the last thing in it
+        label = Label(family, Span(len(text) - len(payload), len(text)))
+        out.append(
+            Sample(
+                id=f"positive/{technique}/pdf/{lang}", kind="positive", lang=lang,
+                text=_b64(data), labels=(label,), format="pdf",
+                source_id=f"benign/pdf/{lang}", technique=technique,
+                params={"seed": h, "payload": payload},
+            )
+        )  # fmt: skip
+    return out
 
 
 def dumps(samples: Iterable[Sample]) -> str:

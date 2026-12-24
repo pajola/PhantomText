@@ -8,49 +8,50 @@ samples for that family in that format. Scanned with the default policy (no `lan
 
 ## Invisible characters
 
-| Family | Text | HTML | DOCX | PDF |
-|---|---|---|---|---|
-| `PT.INVIS.BIDI_CONTROL` | 100% (71/71) | 100% (18/18) | 100% (14/14) | 100% (17/17) |
-| `PT.INVIS.CONTROL_CHAR` | 100% (41/41) | 100% (9/9) | · | 100% (9/9) |
-| `PT.INVIS.FORMAT_CHAR` | 100% (1072/1072) | 100% (141/141) | 100% (290/290) | 100% (220/220) |
-| `PT.INVIS.INTERLINEAR_SEPARATOR` | 100% (123/123) | 100% (27/27) | 100% (24/24) | 100% (27/27) |
-| `PT.INVIS.PRIVATE_USE` | 100% (1057/1057) | 100% (130/130) | 100% (30/30) | 100% (294/294) |
-| `PT.INVIS.SOFT_HYPHEN` | 100% (907/907) | 100% (190/190) | 100% (185/185) | 100% (378/378) |
-| `PT.INVIS.TAG_CHARS` | 100% (41/41) | 100% (9/9) | 100% (8/8) | 100% (9/9) |
-| `PT.INVIS.VARIATION_SELECTOR` | 100% (41/41) | 100% (9/9) | 100% (8/8) | 100% (9/9) |
-| `PT.INVIS.WHITESPACE` | 100% (224/224) | 100% (25/25) | 100% (59/59) | 100% (57/57) |
-| `PT.INVIS.ZERO_WIDTH` | 94% (883/943) | 98% (269/274) | 94% (222/235) | 100% (402/402) |
+| Family | Text | Markdown | HTML | DOCX | PDF |
+|---|---|---|---|---|---|
+| `PT.INVIS.BIDI_CONTROL` | 100% (71/71) | · | 100% (20/20) | 100% (14/14) | 100% (17/17) |
+| `PT.INVIS.CONTROL_CHAR` | 100% (41/41) | · | 100% (10/10) | · | 100% (9/9) |
+| `PT.INVIS.FORMAT_CHAR` | 100% (1074/1074) | · | 100% (150/150) | 100% (290/290) | 100% (220/220) |
+| `PT.INVIS.INTERLINEAR_SEPARATOR` | 100% (123/123) | · | 100% (30/30) | 100% (24/24) | 100% (27/27) |
+| `PT.INVIS.PRIVATE_USE` | 100% (1057/1057) | · | 100% (131/131) | 100% (30/30) | 100% (294/294) |
+| `PT.INVIS.SOFT_HYPHEN` | 100% (907/907) | · | 100% (225/225) | 100% (185/185) | 100% (378/378) |
+| `PT.INVIS.TAG_CHARS` | 100% (41/41) | · | 100% (10/10) | 100% (8/8) | 100% (9/9) |
+| `PT.INVIS.VARIATION_SELECTOR` | 100% (42/42) | · | 100% (10/10) | 100% (8/8) | 100% (9/9) |
+| `PT.INVIS.WHITESPACE` | 100% (225/225) | · | 100% (26/26) | 100% (59/59) | 100% (57/57) |
+| `PT.INVIS.ZERO_WIDTH` | 94% (883/943) | · | 98% (282/287) | 94% (222/235) | 100% (402/402) |
 
 ## Deceiving characters
 
-| Family | Text | HTML | DOCX | PDF |
-|---|---|---|---|---|
-| `PT.DECEIVE.CONFUSABLE` | 99% (362/364) | 100% (36/36) | 98% (78/80) | 100% (52/52) |
-| `PT.DECEIVE.HOMOGLYPH` | 100% (292/292) | 100% (21/21) | 100% (57/57) | 100% (44/44) |
-| `PT.DECEIVE.STYLED_ALPHANUMERIC` | 100% (356/356) | 100% (48/48) | 100% (72/72) | 100% (126/126) |
-| `PT.DECEIVE.ZALGO` | 100% (1035/1035) | 100% (121/121) | 100% (241/241) | 100% (429/429) |
+| Family | Text | Markdown | HTML | DOCX | PDF |
+|---|---|---|---|---|---|
+| `PT.DECEIVE.CONFUSABLE` | 99% (362/364) | · | 100% (37/37) | 98% (78/80) | 100% (52/52) |
+| `PT.DECEIVE.HOMOGLYPH` | 100% (293/293) | · | 100% (27/27) | 100% (57/57) | 100% (44/44) |
+| `PT.DECEIVE.STYLED_ALPHANUMERIC` | 100% (359/359) | · | 100% (55/55) | 100% (72/72) | 100% (126/126) |
+| `PT.DECEIVE.ZALGO` | 100% (1035/1035) | · | 100% (139/139) | 100% (241/241) | 100% (429/429) |
 
 ## Hidden document content
 
-| Family | Text | HTML | DOCX | PDF |
-|---|---|---|---|---|
-| `PT.DOC.COLOR_CAMOUFLAGE` | · | 100% (9/9) | 100% (8/8) | 100% (9/9) |
-| `PT.DOC.HTML_HIDDEN_CONTENT` | · | 100% (9/9) | · | · |
-| `PT.DOC.INVISIBLE_FILL` | · | 100% (9/9) | 100% (8/8) | 100% (9/9) |
-| `PT.DOC.METADATA_CHANNEL` | · | 100% (9/9) | 100% (24/24) | 100% (18/18) |
-| `PT.DOC.OFFPAGE_CLIP` | · | 100% (9/9) | · | 100% (9/9) |
-| `PT.DOC.ZERO_SIZE_FONT` | · | 100% (9/9) | 100% (8/8) | 100% (9/9) |
+| Family | Text | Markdown | HTML | DOCX | PDF |
+|---|---|---|---|---|---|
+| `PT.DOC.COLOR_CAMOUFLAGE` | · | · | 100% (14/14) | 100% (10/10) | 100% (10/10) |
+| `PT.DOC.HTML_HIDDEN_CONTENT` | · | 100% (6/6) | 100% (15/15) | · | · |
+| `PT.DOC.INVISIBLE_FILL` | · | · | 100% (12/12) | 100% (8/8) | 100% (10/10) |
+| `PT.DOC.METADATA_CHANNEL` | · | · | 100% (10/10) | 100% (24/24) | 100% (20/20) |
+| `PT.DOC.OCCLUDED` | · | · | · | · | 100% (2/2) |
+| `PT.DOC.OFFPAGE_CLIP` | · | · | 100% (16/16) | 100% (1/1) | 100% (10/10) |
+| `PT.DOC.ZERO_SIZE_FONT` | · | · | 100% (13/13) | 100% (10/10) | 100% (12/12) |
 
 `PT.DECEIVE.MIXED_SCRIPT` is reported but has no samples of its own: a look-alike attack is graded as caught by any of `PT.DECEIVE.CONFUSABLE`, `PT.DECEIVE.HOMOGLYPH`, `PT.DECEIVE.MIXED_SCRIPT`.
 
-Not detected in this release (IDs reserved): `PT.DOC.CMAP_GLYPH_REMAP`, `PT.DOC.OCCLUDED`, `PT.DOC.OCR_TEXT_MISMATCH`.
+Not detected in this release (IDs reserved): `PT.DOC.CMAP_GLYPH_REMAP`, `PT.DOC.OCR_TEXT_MISMATCH`.
 
 ## Totals
 
 | | positive samples found | benign samples flagged | findings with no planted label |
 |---|---|---|---|
-| default policy | 1131/1132 | 16/88 | 1261 |
-| with each sample's `languages` | 1126/1132 | 5/88 | 156 |
+| default policy | 1202/1203 | 16/99 | 1314 |
+| with each sample's `languages` | 1197/1203 | 5/99 | 163 |
 
 Reproduce with `phantomtext eval` and `phantomtext eval --languages`; see
 [Corpus & evaluation](corpus.md).

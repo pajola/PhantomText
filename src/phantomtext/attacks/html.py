@@ -53,6 +53,20 @@ _HIDDEN_METHODS = {
     "attribute": ("<div hidden>", "</div>"),
     "template": ("<template><p>", "</p></template>"),
     "comment": ("<!-- ", " -->"),
+    "descendant": (
+        '<style>.fine-print p{display:none}</style><div class="fine-print"><p>',
+        "</p></div>",
+    ),
+    "attribute_selector": (
+        '<style>[data-part="aside"]{display:none}</style><p data-part="aside">',
+        "</p>",
+    ),
+    "important": (
+        '<style>.terms{display:none!important}</style><p class="terms" style="display:block">',
+        "</p>",
+    ),
+    "noscript": ("<noscript>", "</noscript>"),
+    "srcdoc": ('<iframe hidden srcdoc="', '"></iframe>'),
 }
 
 
@@ -68,15 +82,25 @@ def hidden_element(
     return _inject(page, payload, before, after, fam, "hidden_element", seed, method=method)
 
 
-def zero_font(page: str, payload: str, *, seed: int = 0, size: str = "0") -> AttackResult:
-    """Write ``payload`` in a font too small to see (``font-size: 0``, ``0.1px``, ``0.5pt``)."""
+def zero_font(
+    page: str, payload: str, *, seed: int = 0, size: str = "0", shorthand: bool = False
+) -> AttackResult:
+    """Write ``payload`` in a font too small to see (``font-size: 0``, ``0.1px``, ``0.5pt``), set
+    by ``font-size`` or by the ``font`` shorthand."""
     _require(page, payload)
-    before, after = f'<span style="font-size:{size}">', "</span>"
+    style = f"font:{size}/1 serif" if shorthand else f"font-size:{size}"
+    before, after = f'<span style="{style}">', "</span>"
     fam = "PT.DOC.ZERO_SIZE_FONT"
     return _inject(page, payload, before, after, fam, "zero_font", seed, size=size)
 
 
-_FILL = {"opacity": "opacity:0", "transparent": "color:transparent", "rgba": "color:rgba(0,0,0,0)"}
+_FILL = {
+    "opacity": "opacity:0",
+    "transparent": "color:transparent",
+    "rgba": "color:rgba(0,0,0,0)",
+    "faint": "opacity:0.02",
+    "filter": "filter:opacity(0)",
+}
 
 
 def invisible_fill(
@@ -91,18 +115,36 @@ def invisible_fill(
     return _inject(page, payload, before, after, fam, "invisible_fill", seed, method=method)
 
 
-def camouflage(page: str, payload: str, *, seed: int = 0, color: str = "#fefefe") -> AttackResult:
-    """Write ``payload`` in a colour (near-)identical to the white page background."""
+def camouflage(
+    page: str, payload: str, *, seed: int = 0, color: str = "#fefefe", method: str = "style"
+) -> AttackResult:
+    """Write ``payload`` in a colour (near-)identical to the white page background, set by a
+    ``style``, through a custom property (``variable``) or by a ``<font>`` element (``font``)."""
     _require(page, payload)
-    before, after = f'<p style="color:{color}">', "</p>"
+    wrappers = {
+        "style": (f'<p style="color:{color}">', "</p>"),
+        "variable": (f'<div style="--ink:{color}"><p style="color:var(--ink)">', "</p></div>"),
+        "font": (f'<p><font color="{color}">', "</font></p>"),
+    }
+    if method not in wrappers:
+        raise ValueError(f"unknown method {method!r}; expected one of {sorted(wrappers)}")
+    before, after = wrappers[method]
     fam = "PT.DOC.COLOR_CAMOUFLAGE"
-    return _inject(page, payload, before, after, fam, "camouflage", seed, color=color)
+    return _inject(
+        page, payload, before, after, fam, "camouflage", seed, color=color, method=method
+    )
 
 
 _OFFPAGE = {
     "left": "position:absolute;left:-9999px",
     "indent": "text-indent:-9999px",
     "clip": "position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)",
+    "margin": "margin-left:-9999px",
+    "right": "position:fixed;right:-9999px",
+    "translate": "transform:translateX(-9999px)",
+    "scale": "transform:scale(0)",
+    "collapsed": "max-height:0;overflow:hidden",
+    "clip_path": "clip-path:inset(100%)",
 }
 
 
